@@ -77,3 +77,57 @@ def test_timeout(monkeypatch):
     monkeypatch.setattr(service, "_request", Mock(side_effect=requests.Timeout()))
     with pytest.raises(service.WeatherUnavailable):
         service.get_recent_rainfall()
+
+
+@pytest.fixture
+def full_day(data):
+    end = NOW.replace(minute=0, tzinfo=None)
+    # Hourly totals 1 through 24, followed by an unfinished hour.
+    data["hourly"] = {
+        "time": [(end - i * service.HOUR).isoformat(timespec="minutes")
+                 for i in range(23, -2, -1)],
+        "rain": list(range(24)) + [999],
+        "showers": [1] * 25,
+    }
+    return data
+
+
+def test_complete_windows(full_day):
+    result = service.summarize_rainfall(full_day, NOW)
+    assert result["rainfall_3h_mm"] == 69
+    assert result["rainfall_6h_mm"] == 129
+    assert result["rainfall_24h_mm"] == 300
+    assert len(result["hourly_mm_by_end"]) == 3
+    assert result["window_start_by_hours"]["24"] == "2026-12-15T01:00"
+    assert result["unavailable_hours"] == []
+
+
+@pytest.mark.parametrize("index,expected_6h", [(0, 129), (18, None), (20, None)])
+def test_gap_only_affects_containing_windows(full_day, index, expected_6h):
+    for column in full_day["hourly"].values():
+        column.pop(index)
+    result = service.summarize_rainfall(full_day, NOW)
+    assert result["rainfall_3h_mm"] == 69
+    assert result["rainfall_6h_mm"] == expected_6h
+    assert result["rainfall_24h_mm"] is None
+    assert len(result["unavailable_hours"]) == 1
+
+
+def test_invalid_old_value(full_day):
+    full_day["hourly"]["showers"][17] = -1
+    result = service.summarize_rainfall(full_day, NOW)
+    assert result["rainfall_6h_mm"] == 129
+    assert result["rainfall_24h_mm"] is None
+
+
+def test_dry_full_day(full_day):
+    for field in ("rain", "showers"):
+        full_day["hourly"][field] = [0] * 25
+    result = service.summarize_rainfall(full_day, NOW)
+    assert all(result[f"rainfall_{n}h_mm"] == 0 for n in (3, 6, 24))
+
+
+def test_input_order_is_irrelevant(full_day):
+    for column in full_day["hourly"].values():
+        column.reverse()
+    assert service.summarize_rainfall(full_day, NOW)["rainfall_6h_mm"] == 129

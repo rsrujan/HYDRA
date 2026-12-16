@@ -13,11 +13,11 @@ HOUR = timedelta(hours=1)
 
 
 def summarize_rainfall(data, now):
-    """Use only the three consecutive hourly intervals ending at or before now."""
+    """Report completed IST windows. Missing older data only invalidates affected totals."""
     if now.tzinfo is None:
         raise ValueError("Pass a timezone-aware timestamp.")
     end = now.astimezone(IST).replace(minute=0, second=0, microsecond=0, tzinfo=None)
-    hours = [(end - i * HOUR).isoformat(timespec="minutes") for i in (2, 1, 0)]
+    hours = [(end - i * HOUR).isoformat(timespec="minutes") for i in range(23, -1, -1)]
     try:
         if data["timezone"] != "Asia/Kolkata" or data["utc_offset_seconds"] != 19800:
             raise ValueError("Wrong time zone")
@@ -31,16 +31,25 @@ def summarize_rainfall(data, now):
         if not len(times) == len(rain) == len(showers):
             raise ValueError("Mismatched columns")
 
+        # Keep one slot per expected timestamp so gaps never shift a slice.
         amounts = []
         for stamp in hours:
             if times.count(stamp) != 1:
-                raise ValueError("Missing or duplicated hour")
+                amounts.append(None)
+                continue
             i = times.index(stamp)
-            for value in (rain[i], showers[i]):
-                if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
-                    raise ValueError("Invalid rainfall")
-            amounts.append(math.fsum([rain[i], showers[i]]))
-        total = math.fsum(amounts)
+            pair = (rain[i], showers[i])
+            if all(type(v) in (int, float) and math.isfinite(v) and v >= 0 for v in pair):
+                amounts.append(math.fsum(pair))
+            else:
+                amounts.append(None)
+
+        totals = {}
+        for size in (3, 6, 24):
+            window = amounts[-size:]
+            totals[size] = None if None in window else round(math.fsum(window), 3)
+        if totals[3] is None:
+            raise ValueError("Incomplete three-hour window")
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
         raise WeatherUnavailable("Incomplete or invalid hourly rainfall data.") from exc
 
@@ -48,10 +57,20 @@ def summarize_rainfall(data, now):
         "source": "Open-Meteo model estimate",
         "requested": LOCATION,
         "timezone": "Asia/Kolkata",
+        # Preserve the original three-hour fields for existing callers.
         "start": (end - 3 * HOUR).isoformat(timespec="minutes"),
         "end": end.isoformat(timespec="minutes"),
-        "hourly_mm_by_end": dict(zip(hours, amounts)),
-        "rainfall_3h_mm": round(total, 3),
+        "hourly_mm_by_end": dict(zip(hours[-3:], amounts[-3:])),
+        "rainfall_3h_mm": totals[3],
+        "rainfall_6h_mm": totals[6],
+        "rainfall_24h_mm": totals[24],
+        "window_start_by_hours": {
+            str(size): (end - size * HOUR).isoformat(timespec="minutes")
+            for size in totals
+        },
+        "unavailable_hours": [
+            stamp for stamp, value in zip(hours, amounts) if value is None
+        ],
         "affects_routing": False,
     }
 
