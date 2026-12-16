@@ -1,6 +1,7 @@
 import logging
 import sqlite3
 from contextlib import asynccontextmanager
+from typing import Literal
 
 import networkx as nx
 from fastapi import FastAPI, HTTPException
@@ -12,7 +13,9 @@ from backend.engine.flood_risk_engine import BASE_DIR, Router, load_graph
 from backend.engine.hazard_manager import initialize_file, load_active_reports
 from backend.engine.report_submission import submit_hazard_report
 from backend.engine.rainfall_exposure import calculate_exposure
-from backend.services import rainfall_service, weather_service
+from backend.engine.low_points import find_low_points
+from backend.engine.terrain_slope import calculate_slopes
+from backend.services import elevation_service, rainfall_service, weather_service
 
 
 @asynccontextmanager
@@ -79,6 +82,10 @@ class RouteRequest(Payload):
     destination_longitude: float = Field(ge=-180, le=180)
 
 
+class TerrainRequest(RouteRequest):
+    route_type: Literal["shortest", "risk_aware"] = "shortest"
+
+
 @app.exception_handler(sqlite3.Error)
 async def unavailable(request, exc):
     logging.exception("Report storage error")
@@ -134,6 +141,56 @@ def calculate_routes(request: RouteRequest):
         raise HTTPException(
             404, "No connected driving route between these junctions."
         ) from e
+
+
+@app.post("/terrain", responses={
+    400: {"description": "Invalid trip or unsampleable route"},
+    404: {"description": "No connected driving route"},
+    503: {"description": "Elevation or report service unavailable"},
+})
+def route_terrain(request: TerrainRequest):
+    """Analyse one route using current reports. Terrain never changes route costs.
+
+    Sample coordinates are sent to Open-Meteo. The returned geometry identifies
+    the route analysed, which may change as reports expire or arrive.
+    """
+    comparison = calculate_routes(request)
+    route = comparison[request.route_type + "_route"]
+    try:
+        samples = elevation_service.sample_route(app.state.router, route["coordinates"])
+    except ValueError as exc:
+        raise HTTPException(400, "Cannot sample this route.") from exc
+
+    try:
+        profile = elevation_service.terrain_profile(samples)
+        points = profile["samples"]
+        slopes = calculate_slopes(points)
+        if len(points) < 3:
+            lows = {
+                "affects_routing": False,
+                "interpretation": "At least three samples are needed to identify local minima.",
+                "candidate_count": None,
+                "candidates": None,
+            }
+        else:
+            lows = find_low_points(points)
+            by_distance = {p["distance_m"]: p for p in points}
+            for candidate in lows["candidates"]:
+                for side in ("start", "end"):
+                    point = by_distance[candidate[side + "_m"]]
+                    candidate[side] = {k: point[k] for k in ("latitude", "longitude")}
+    except (elevation_service.ElevationUnavailable, ValueError, OverflowError) as exc:
+        raise HTTPException(503, "Terrain unavailable. Try again later.") from exc
+
+    return {
+        "route_type": request.route_type,
+        "route_coordinates": route["coordinates"],
+        "snap_metres": comparison["snap_metres"],
+        "affects_routing": False,
+        "profile": profile,
+        "slopes": slopes,
+        "low_points": lows,
+    }
 
 
 app.mount("/", StaticFiles(directory=BASE_DIR / "frontend", html=True), name="frontend")
