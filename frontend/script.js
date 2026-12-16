@@ -348,3 +348,50 @@ form.onsubmit = async e => {
   if (!routeOK) status.textContent += " · Recalculate routes to retry.";
   notify(status.textContent);
 };
+
+// Weather is optional. A provider outage must never interrupt route or hazard requests.
+(() => {
+  const panel = document.querySelector(".weather");
+  const refresh = $("weather-refresh");
+  const status = $("weather-status");
+  const fields = [
+    ["wx-temp", "temperature_2m", "°C"],
+    ["wx-humidity", "relative_humidity_2m", "%"],
+    ["wx-total", "precipitation", "mm"],
+    ["wx-rain", "rain", "mm"],
+    ["wx-showers", "showers", "mm"]
+  ];
+  async function loadWeather() {
+    if (refresh.disabled) return;
+    refresh.disabled = true;
+    panel.dataset.state = "loading";
+    status.textContent = "Updating…";
+    try {
+      const response = await fetch(API_BASE + "/weather", {
+        cache: "no-store", signal: AbortSignal.timeout(25000)
+      });
+      if (!response.ok) throw new Error("Weather unavailable");
+      const {current, current_units: units, timezone} = await response.json();
+      if (timezone !== "Asia/Kolkata" || !(current.interval > 0) ||
+          !Number.isFinite(Date.parse(current.time + "+05:30")) ||
+          fields.some(([, key, unit]) => !Number.isFinite(current[key]) || units[key] !== unit)) {
+        throw new Error("Incomplete weather");
+      }
+      for (const [id, key, unit] of fields) {
+        $(id).textContent = current[key] + (unit === "mm" ? " " : "") + unit;
+      }
+      const [date, time] = current.time.split("T");
+      status.textContent = date + " · " + time.slice(0,5) + " IST · " + current.interval / 60 + " min";
+      panel.dataset.state = "ready";
+    } catch {
+      for (const [id] of fields) $(id).textContent = "—";
+      panel.dataset.state = "error";
+      status.textContent = "Unavailable · Retry in 5 min";
+    } finally {
+      refresh.disabled = false;
+    }
+  }
+  loadWeather();
+  refresh.addEventListener("click", loadWeather);
+  setInterval(loadWeather, 300000);
+})();

@@ -26,3 +26,24 @@
 @media(max-width:700px){.workspace>*{min-width:0}.top-status{font-size:8px}.map-attribution{font-size:8px}}
 .hazard-item small{grid-row:2;grid-column:1/-1}
 .hazard-score{grid-row:1;grid-column:2}
+
+/* Weather stays above the map so it never covers the roads. */
+.weather{padding:12px 18px;background:linear-gradient(105deg,#0d2235,#0c152a);border-bottom:1px solid var(--line)}
+.weather-head{display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px}
+.weather-head strong{font-size:14px;letter-spacing:-.02em}
+#weather-status{font:11px var(--mono);color:var(--green)}
+.weather[data-state=loading] #weather-status{color:#abc6df}
+.weather[data-state=error] #weather-status{color:var(--orange)}
+#weather-refresh{font:12px var(--mono);color:var(--cyan);background:transparent;border:1px solid #295063;border-radius:4px;padding:5px 9px;margin-left:auto}
+#weather-refresh:hover,#weather-refresh:focus-visible{background:#134254}
+#weather-refresh:disabled{opacity:.6;cursor:wait}
+.weather-values{margin:10px 0;display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.weather-values dt,.weather-note{font-size:11px;color:#afc6dc;line-height:1.4}
+.weather-values dd{margin:3px 0 0;font:500 clamp(14px,1.2vw,19px) var(--mono);color:#ecf7ff}
+.weather-values #wx-total,.weather-note a{color:var(--cyan)}
+@media(max-width:1210px){
+  .weather{padding:10px 12px}
+  .weather-values{grid-template-columns:repeat(3,1fr)}
+  #weather-status{order:3;width:100%}
+}
+@media(max-width:360px){.weather-values{grid-template-columns:repeat(2,1fr)}}

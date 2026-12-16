@@ -13,6 +13,15 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.api.main import app
 from backend.engine import hazard_manager
+from backend.services import weather_service as weather
+from unittest.mock import patch
+
+# Exercise the actual FastAPI endpoint without a network dependency in CI.
+sample = weather.Weather(
+    latitude=17.469244, longitude=78.35907, elevation=574,
+    current=weather.Values(time="2026-12-16T14:15", interval=900, temperature_2m=29,
+                           relative_humidity_2m=38, precipitation=0, rain=0, showers=0)
+)
 
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     os.environ["HYDRA_DB"] = str(Path(tmp) / "test.db")
@@ -32,14 +41,34 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     page.set_default_timeout(6000)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
+    provider = patch.object(weather, "get_weather", return_value=sample)
+    weather_call = provider.start()
     page.goto(f"http://127.0.0.1:{port}/")
     page.wait_for_selector(".leaflet-roads-pane path")
 
     def click(name):
         page.click("#" + name)
 
+    page.wait_for_selector('.weather[data-state="ready"]')
+    assert page.inner_text("#wx-temp") == "29°C"
+    assert page.inner_text("#wx-total") == "0 mm"
+    assert "14:15 IST" in page.inner_text("#weather-status")
+    weather_call.side_effect = weather.WeatherUnavailable("offline")
+    click("weather-refresh")
+    page.wait_for_selector('.weather[data-state="error"]')
+    assert page.inner_text("#wx-total") == "—"
     click("calculate-btn")
     page.wait_for_selector("#results:not(.hidden)")
+    previous = page.inner_text("#results")
+    weather_call.side_effect = None
+    weather_call.return_value = sample.model_copy(update={
+        "current": sample.current.model_copy(update={"precipitation": 3.5, "rain": 3.0, "showers": 0.5})
+    })
+    click("weather-refresh")
+    page.wait_for_selector('.weather[data-state="ready"]')
+    assert page.inner_text("#wx-total") == "3.5 mm"
+    assert page.inner_text("#results") == previous
+    print("Weather recovery passed")
     print(page.inner_text("#results"))
     click("open-report")
     click("pick-hazard")

@@ -61,6 +61,21 @@
           <div><span class="eyebrow">GEOSPATIAL VIEW / 02</span><strong>MADHAPUR SECTOR</strong></div>
           <div class="map-actions"><span class="map-chip"><span class="pulse small"></span> DEMO DATA</span><button id="fit-map" class="icon-button" title="Fit map to routes">⌗</button></div>
         </div>
+        <section class="weather" aria-label="Madhapur weather" data-state="loading">
+          <div class="weather-head">
+            <strong>Area weather</strong>
+            <span id="weather-status" role="status">Loading…</span>
+            <button id="weather-refresh" type="button" aria-label="Refresh weather">↻ Refresh</button>
+          </div>
+          <dl class="weather-values">
+            <div><dt>Temperature</dt><dd id="wx-temp">—</dd></div>
+            <div><dt>Humidity</dt><dd id="wx-humidity">—</dd></div>
+            <div><dt>Precipitation</dt><dd id="wx-total">—</dd></div>
+            <div><dt>Rain</dt><dd id="wx-rain">—</dd></div>
+            <div><dt>Showers</dt><dd id="wx-showers">—</dd></div>
+          </dl>
+          <div class="weather-note"><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> model estimate · Excluded from route scores</div>
+        </section>
         <div id="map" aria-label="Madhapur road network"></div>
         <div class="map-hint" id="map-hint">SELECT A PICK BUTTON, THEN CLICK THE MAP TO SET A POINT</div>
         <div class="map-attribution"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · LOCAL ROAD SNAPSHOT</div>
