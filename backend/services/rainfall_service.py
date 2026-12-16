@@ -45,9 +45,18 @@ def summarize_rainfall(data, now):
                 amounts.append(None)
 
         totals = {}
+        averages = {}
         for size in (3, 6, 24):
             window = amounts[-size:]
-            totals[size] = None if None in window else round(math.fsum(window), 3)
+            if None in window:
+                totals[size] = None
+                averages[str(size)] = None
+                continue
+
+            # Divide the full amount before rounding, including dry hours.
+            total_mm = math.fsum(window)
+            totals[size] = round(total_mm, 3)
+            averages[str(size)] = round(total_mm / size, 3)
         if totals[3] is None:
             raise ValueError("Incomplete three-hour window")
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
@@ -64,6 +73,7 @@ def summarize_rainfall(data, now):
         "rainfall_3h_mm": totals[3],
         "rainfall_6h_mm": totals[6],
         "rainfall_24h_mm": totals[24],
+        "average_intensity_mm_per_hour": averages,
         "window_start_by_hours": {
             str(size): (end - size * HOUR).isoformat(timespec="minutes")
             for size in totals

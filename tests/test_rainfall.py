@@ -131,3 +131,41 @@ def test_input_order_is_irrelevant(full_day):
     for column in full_day["hourly"].values():
         column.reverse()
     assert service.summarize_rainfall(full_day, NOW)["rainfall_6h_mm"] == 129
+
+
+def test_practice_intensities(full_day):
+    # Oldest 18 hours total 24 mm, then 30 mm over 3 h, then 90 mm over 3 h.
+    rows = full_day["hourly"]
+    rows["rain"] = [0] * 17 + [24, 10, 10, 10, 30, 30, 30, 999]
+    rows["showers"] = [0] * 25
+    result = service.summarize_rainfall(full_day, NOW)
+    assert result["average_intensity_mm_per_hour"] == {"3": 30, "6": 20, "24": 6}
+    assert result["affects_routing"] is False
+
+
+def test_average_includes_dry_hours(full_day):
+    rows = full_day["hourly"]
+    rows["rain"] = [0] * 25
+    rows["showers"] = [0] * 23 + [1, 999]
+    result = service.summarize_rainfall(full_day, NOW)
+    assert result["average_intensity_mm_per_hour"] == {
+        "3": 0.333, "6": 0.167, "24": 0.042
+    }
+
+
+def test_zero_intensity(full_day):
+    for key in ("rain", "showers"):
+        full_day["hourly"][key] = [0] * 25
+    result = service.summarize_rainfall(full_day, NOW)
+    assert result["average_intensity_mm_per_hour"] == {"3": 0, "6": 0, "24": 0}
+
+
+def test_missing_old_hours_do_not_imply_zero(data):
+    result = service.summarize_rainfall(data, NOW)
+    assert result["average_intensity_mm_per_hour"] == {"3": 15, "6": None, "24": None}
+
+
+def test_gap_outside_last_six_hours(full_day):
+    full_day["hourly"]["rain"][0] = None
+    result = service.summarize_rainfall(full_day, NOW)
+    assert result["average_intensity_mm_per_hour"] == {"3": 23, "6": 21.5, "24": None}
