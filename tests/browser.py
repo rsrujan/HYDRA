@@ -13,7 +13,8 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.api.main import app
 from backend.engine import hazard_manager
-from backend.services import rainfall_service, weather_service as weather
+from backend.engine.terrain_slope import demo_samples
+from backend.services import elevation_service, rainfall_service, weather_service as weather
 from unittest.mock import patch
 
 # Exercise the actual FastAPI endpoint without a network dependency in CI.
@@ -65,6 +66,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     assert page.inner_text("#wx-temp") == "29°C"
     assert page.inner_text("#wx-total") == "0 mm"
     assert "14:15 IST" in page.inner_text("#weather-status")
+    click("show-rain")
     page.wait_for_selector('.rainfall[data-state="ready"]')
     assert page.inner_text("#rain-3") == "0 mm"
     assert page.inner_text("#rain-score") == "0.00 / 1"
@@ -83,12 +85,14 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     page.wait_for_selector('.rainfall[data-state="error"]')
     assert page.inner_text("#rain-6") == "—"
     weather_call.side_effect = weather.WeatherUnavailable("offline")
+    click("show-weather")
     click("weather-refresh")
     page.wait_for_selector('.weather[data-state="error"]')
     assert page.inner_text("#wx-total") == "—"
     click("calculate-btn")
     page.wait_for_selector("#results:not(.hidden)")
     previous = page.inner_text("#results")
+    click("show-rain")
     rain_call.side_effect = None
     rain_call.return_value = wet
     click("rain-refresh")
@@ -103,6 +107,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     weather_call.return_value = sample.model_copy(update={
         "current": sample.current.model_copy(update={"precipitation": 3.5, "rain": 3.0, "showers": 0.5})
     })
+    click("show-weather")
     click("weather-refresh")
     page.wait_for_selector('.weather[data-state="ready"]')
     assert page.inner_text("#wx-total") == "3.5 mm"
@@ -132,6 +137,52 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     print(page.inner_text("#results"))
     assert page.inner_text("#summary") == "Different routes"
     assert page.locator(".leaflet-overlay-pane path").count() >= 3
+    click("show-terrain")
+    assert not page.is_visible("#weather-panel")
+    assert page.is_enabled("#terrain-load")
+    original = page.inner_text("#results")
+    with patch.object(elevation_service, "get_elevations") as fetch:
+        fetch.side_effect = elevation_service.ElevationUnavailable("offline")
+        click("terrain-load")
+        page.wait_for_selector('#terrain-status[data-error="true"]')
+        assert page.inner_text("#results") == original
+        def changed_route(route):
+            route.fulfill(json={"route_type": "shortest", "route_coordinates": []})
+
+        page.route("**/terrain", changed_route)
+        click("terrain-load")
+        page.wait_for_selector('#terrain-status:has-text("Route changed")')
+        assert not page.is_visible("#terrain-data")
+        page.unroute("**/terrain")
+        fetch.side_effect = lambda samples: [570] * len(samples)
+        page.select_option("#terrain-route", "risk_aware")
+        with page.expect_response("**/terrain") as terrain:
+            click("terrain-load")
+        assert terrain.value.json()["route_type"] == "risk_aware"
+        page.wait_for_selector("#terrain-data")
+        assert "No local minima" in page.inner_text("#terrain-lows")
+        page.select_option("#terrain-route", "shortest")
+        assert not page.is_visible("#terrain-data")
+        fetch.side_effect = None
+        fetch.return_value = [p["elevation_m"] for p in demo_samples()]
+        click("terrain-load")
+        page.wait_for_selector("#terrain-data")
+        assert page.locator(".terrain-low").count() == 4
+        page.locator("#toggle-shortest").evaluate("el => el.click()")
+        assert page.is_visible("#terrain-layer-note")
+        assert page.locator(".terrain-low").count() == 0
+        page.locator("#toggle-shortest").evaluate("el => el.click()")
+        assert not page.is_visible("#terrain-layer-note")
+        assert "18 m ascent" in page.inner_text("#terrain-stats")
+        page.locator("#terrain-lows button").last.click()
+        assert "562 m" in page.inner_text("#profile-readout")
+        page.locator("#profile-index").press("Home")
+        assert "578 m" in page.inner_text("#profile-readout")
+        click("show-terrain")
+        assert not page.is_visible("#terrain-panel")
+        assert page.locator(".terrain-low").count() == 0
+        click("show-terrain")
+        assert page.locator(".terrain-low").count() == 4
     page.wait_for_timeout(3700)
     for width, height in [(1440, 1000), (390, 844)]:
         page.set_viewport_size(dict(width=width, height=height))
@@ -140,6 +191,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         if os.getenv("CAPTURE"):
             page.screenshot(path=f"/tmp/hydra{width}.png", full_page=True)
         assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert page.is_visible("#terrain-data")
     click("open-report")
     click("cancel-report")
 
@@ -156,6 +208,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     page.fill("#lng", "78.3955")
     click("send-report")
     page.wait_for_selector('#report-status:has-text("Refresh the feed")')
+    assert not page.is_visible("#terrain-data")
+    assert page.locator(".terrain-low").count() == 0
     page.unroute("**/hazards")
     click("refresh-hazards")
     page.wait_for_selector('#hazard-count:has-text("2")')

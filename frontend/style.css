@@ -73,3 +73,35 @@
   .exposure dd{margin:0}
   .exposure dd:last-child{flex:1;min-width:50px}
 }
+
+/* Collapsible map panels and route elevation profile */
+.map-panel [hidden]{display:none!important}
+.panel-tabs{display:flex;border-bottom:1px solid var(--line)}
+.panel-tabs button,#terrain-panel button,#terrain-route{font:12px var(--mono);cursor:pointer;color:#bcd2e9;background:#0e1b30;border:1px solid #29415d;padding:7px 10px;border-radius:4px}
+.panel-tabs button{flex:1;border:0;border-radius:0;border-bottom:2px solid transparent;padding:11px 0}
+.panel-tabs button::after{content:" +";color:var(--cyan)}
+.panel-tabs button[aria-expanded=true]{color:var(--cyan);background:#103047;border-color:var(--cyan)}
+.panel-tabs button[aria-expanded=true]::after{content:" −"}
+#terrain-panel{padding:12px 16px;background:#0b192c;border-bottom:1px solid var(--line);color:#e4efff;font-size:14px}
+.terrain-head,#terrain-stats,#terrain-lows,.profile-axis{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px}
+.terrain-head strong{margin-right:auto}
+#terrain-panel #terrain-load{color:#071627;background:var(--cyan);font-weight:bold}
+#terrain-panel button:disabled{opacity:.5;cursor:default}
+#terrain-status,#terrain-stats,.profile-axis,#terrain-lows{font:11px/1.5 var(--mono);color:#bcd2e9;margin:8px 0}
+#terrain-status[data-error=true]{color:var(--orange)}
+#terrain-stats{justify-content:space-between;color:var(--green)}
+#profile-plot{position:relative;margin:0 8px;background:repeating-linear-gradient(0deg,#263d53 0 1px,transparent 1px 25px)}
+#terrain-graph{width:100%;height:100px;display:block;overflow:visible;cursor:crosshair}
+#profile-index{display:block;accent-color:var(--cyan);width:calc(100% + 16px);margin:0 -8px;cursor:pointer}
+.profile-axis{justify-content:space-between}
+#profile-readout{color:var(--cyan)}
+#terrain-lows button{color:#dfcdff;border-color:#685292;font-size:11px;padding:5px 7px}
+#terrain-lows button:hover,#terrain-lows button:focus-visible{border-color:var(--purple)}
+@media(max-width:700px){
+  #terrain-panel{padding:10px}
+  .terrain-head strong{width:100%}
+  .terrain-head{gap:6px}
+  #terrain-route,#terrain-load{flex:1;min-width:0}
+  .profile-axis{gap:4px}
+  #profile-readout{text-align:center;order:3;width:100%}
+}

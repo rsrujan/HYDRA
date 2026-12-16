@@ -126,6 +126,7 @@ function renderResults(data) {
 }
 function invalidateRoutes() {
   lastRoutes = shortestPolyline = safePolyline = null;
+  document.dispatchEvent(new Event("journeychange"));
   routeLayer.clearLayers();
   $("results").classList.add("hidden");
   $("result-placeholder").classList.remove("hidden");
@@ -156,6 +157,7 @@ async function calculateRoutes() {
       throw new Error("The API response did not contain route coordinates.");
     }
     lastRoutes = data;
+    document.dispatchEvent(new Event("journeychange"));
     drawRoutes(data);
     drawJourneyPoints();
     renderResults(data);
@@ -172,7 +174,7 @@ async function calculateRoutes() {
 }
 $("calculate-btn").addEventListener("click", calculateRoutes);
 $("clear-btn").addEventListener("click", () => {
-  routeLayer.clearLayers(); shortestPolyline = safePolyline = null; lastRoutes = null;
+  invalidateRoutes();
   startPoint = [...DEFAULT_START]; destinationPoint = [...DEFAULT_DESTINATION];
   syncInputs(); $("results").classList.add("hidden"); $("result-placeholder").classList.remove("hidden");
   setPickMode(null); map.setView([17.4515, 78.3955], 15); notify("Map reset.");
@@ -334,12 +336,7 @@ form.onsubmit = async e => {
   status.textContent = "Saved " + saved.report_id + " · Manual, unverified";
   notify("Report saved. Refreshing data…");
   const refresh = Boolean(lastRoutes);
-  if (refresh) {
-    routeLayer.clearLayers();
-    shortestPolyline = safePolyline = lastRoutes = null;
-    $("results").classList.add("hidden");
-    $("result-placeholder").classList.remove("hidden");
-  }
+  if (refresh) invalidateRoutes();
   $("refresh-hazards").disabled = true;
   $("open-report").disabled = true;
   const [feedOK, routeOK] = await Promise.all([loadHazards(), refresh ? calculateRoutes() : true]);

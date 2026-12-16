@@ -61,7 +61,12 @@
           <div><span class="eyebrow">GEOSPATIAL VIEW / 02</span><strong>MADHAPUR SECTOR</strong></div>
           <div class="map-actions"><span class="map-chip"><span class="pulse small"></span> DEMO DATA</span><button id="fit-map" class="icon-button" title="Fit map to routes">⌗</button></div>
         </div>
-        <section class="weather" aria-label="Madhapur weather" data-state="loading">
+        <div class="panel-tabs" aria-label="Map panels">
+          <button id="show-weather" aria-controls="weather-panel" aria-expanded="true">Weather</button>
+          <button id="show-rain" aria-controls="rain-panel" aria-expanded="false">Rainfall</button>
+          <button id="show-terrain" aria-controls="terrain-panel" aria-expanded="false">Terrain</button>
+        </div>
+        <section id="weather-panel" class="weather" aria-label="Madhapur weather" data-state="loading">
           <div class="weather-head">
             <strong>Area weather</strong>
             <span id="weather-status" role="status">Loading…</span>
@@ -76,7 +81,7 @@
           </dl>
           <div class="weather-note"><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> model estimate · Excluded from route scores</div>
         </section>
-        <section class="rainfall" aria-label="Madhapur rainfall" data-state="loading">
+        <section id="rain-panel" hidden class="rainfall" aria-label="Madhapur rainfall" data-state="loading">
           <div class="weather-head">
             <strong>Recent rainfall</strong>
             <span id="rain-status" role="status">Loading…</span>
@@ -93,6 +98,37 @@
             </div>
           </dl>
           <div class="weather-note">Open-Meteo estimates · Average rates in mm/h · Exposure is experimental and excluded from routing.</div>
+        </section>
+        <section id="terrain-panel" aria-label="Route terrain" hidden>
+          <div class="terrain-head">
+            <strong>Elevation profile</strong>
+            <select id="terrain-route" aria-label="Terrain route">
+              <option value="shortest">Shortest</option>
+              <option value="risk_aware">Risk-aware</option>
+            </select>
+            <button id="terrain-load" disabled>Analyse terrain</button>
+          </div>
+          <p id="terrain-status" role="status">Calculate routes to explore terrain.</p>
+          <div id="terrain-layer-note" class="weather-note" hidden>Enable the selected route in Map Layers to see terrain markers.</div>
+          <div id="terrain-data" hidden>
+            <div id="terrain-stats"></div>
+            <div id="profile-plot">
+              <svg id="terrain-graph" viewBox="0 0 600 110" preserveAspectRatio="none" aria-hidden="true">
+                <defs><linearGradient id="sky-fill" x2="0" y2="1">
+                  <stop stop-color="#39e7ff" stop-opacity=".35"/>
+                  <stop offset="1" stop-color="#39e7ff" stop-opacity=".02"/>
+                </linearGradient></defs>
+                <path id="profile-area" fill="url(#sky-fill)"/>
+                <path id="profile-line" stroke="#39e7ff" fill="none" stroke-width="2" vector-effect="non-scaling-stroke"/>
+                <g id="profile-lows"></g>
+                <path id="profile-guide" stroke="#c1faff" stroke-dasharray="4 3"/>
+              </svg>
+              <input id="profile-index" type="range" min="0" value="0" aria-label="Explore elevation samples">
+            </div>
+            <div class="profile-axis"><span>0 m</span><output id="profile-readout" for="profile-index"></output><span id="profile-end"></span></div>
+            <div id="terrain-lows"></div>
+          </div>
+          <div class="weather-note">Analysis sends route samples to <a href="https://open-meteo.com/en/docs/elevation-api" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · Copernicus GLO-90, 90 m resolution. Low points show relative terrain depth. Flooding is unverified.</div>
         </section>
         <div id="map" aria-label="Madhapur road network"></div>
         <div class="map-hint" id="map-hint">SELECT A PICK BUTTON, THEN CLICK THE MAP TO SET A POINT</div>
@@ -148,5 +184,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/vendor/leaflet.js"></script>
   <script src="/script.js"></script>
+  <script src="/terrain.js"></script>
 </body>
 </html>
