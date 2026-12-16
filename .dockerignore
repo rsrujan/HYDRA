@@ -1,0 +1,9 @@
+.venv/
+venv/
+*.sqlite3*
+*.py[cod]
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
+data/roads/*.html

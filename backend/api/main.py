@@ -1,0 +1,102 @@
+import logging
+import sqlite3
+from contextlib import asynccontextmanager
+
+import networkx as nx
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+
+from backend.engine.flood_risk_engine import BASE_DIR, Router, load_graph
+from backend.engine.hazard_manager import initialize_file, load_active_reports
+from backend.engine.report_submission import submit_hazard_report
+
+
+@asynccontextmanager
+async def lifespan(app):
+    initialize_file()
+    app.state.router = Router(load_graph())
+    yield
+
+
+app = FastAPI(title="HYDRA • Madhapur routing demo", version="2.0.0", lifespan=lifespan)
+
+
+class Payload(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
+
+class HazardRequest(Payload):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    severity: float = Field(ge=0, le=1)
+    radius: float = Field(default=100, gt=0, le=2000)
+    expiry_hours: float = Field(default=24, ge=1 / 60, le=168)
+
+
+class RouteRequest(Payload):
+    start_latitude: float = Field(ge=-90, le=90)
+    start_longitude: float = Field(ge=-180, le=180)
+    destination_latitude: float = Field(ge=-90, le=90)
+    destination_longitude: float = Field(ge=-180, le=180)
+
+
+@app.exception_handler(sqlite3.Error)
+async def unavailable(request, exc):
+    logging.exception("Report storage error")
+    return JSONResponse(
+        status_code=503, content={"detail": "Report storage unavailable. Please retry."}
+    )
+
+
+@app.get("/health")
+def health_check():
+    g = app.state.router.g
+    return dict(
+        status="running",
+        project=app.title,
+        road_network_loaded=True,
+        nodes=len(g),
+        edges=g.number_of_edges(),
+        excluded_edges=g.graph["excluded"],
+        active_reports=len(load_active_reports()),
+    )
+
+
+@app.get("/hazards")
+def get_hazards():
+    reports = load_active_reports()
+    return dict(
+        total_active_reports=len(reports),
+        reports=[dict(r, original_severity=r["severity"]) for r in reports],
+    )
+
+
+@app.post("/hazards")
+def create_hazard(request: HazardRequest):
+    if not (
+        17.435 <= request.latitude <= 17.462 and 78.377 <= request.longitude <= 78.406
+    ):
+        raise HTTPException(400, "Choose a location inside the Madhapur demo area.")
+    report = submit_hazard_report(**request.model_dump())
+    return dict(message="Manual report saved", report=report)
+
+
+@app.post("/routes")
+def calculate_routes(request: RouteRequest):
+    try:
+        return app.state.router.compare(
+            (request.start_latitude, request.start_longitude),
+            (request.destination_latitude, request.destination_longitude),
+            load_active_reports(),
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except nx.NetworkXNoPath as e:
+        raise HTTPException(
+            404, "No connected driving route between these junctions."
+        ) from e
+
+
+app.mount("/", StaticFiles(directory=BASE_DIR / "frontend", html=True), name="frontend")

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#070b18" />
+  <title>HYDRA // Flood & Commute Risk Engine</title>
+  <link rel="stylesheet" href="/vendor/leaflet.css">
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="HYDRA home">
+        <span class="brand-mark">H</span>
+        <span><b>HYDRA</b><small>HYPERLOCAL ROUTE INTELLIGENCE</small></span>
+      </a>
+      <div class="top-status"><span class="pulse"></span><span id="connection-label">CONNECTING TO ENGINE</span></div>
+      <div class="top-meta">MADHAPUR / HYDERABAD <span class="divider">|</span> PROTOTYPE v2.0</div>
+    </header>
+
+    <main class="workspace">
+      <aside class="control-panel">
+        <div class="eyebrow">ROUTE CONTROL / 01</div>
+        <h1>Navigate<br><em>smarter.</em></h1>
+        <p class="intro">Compare the shortest path with a route that accounts for reported hazard zones.</p>
+
+        <section class="route-form">
+          <div class="section-heading"><span>01</span> JOURNEY POINTS</div>
+          <label class="field-label" for="start-input">START LOCATION</label>
+          <div class="input-wrap start-wrap"><span class="point-dot start-dot"></span><input id="start-input" value="17.4483, 78.3915" spellcheck="false"></div>
+          <label class="field-label" for="destination-input">DESTINATION</label>
+          <div class="input-wrap end-wrap"><span class="point-dot end-dot"></span><input id="destination-input" value="17.455, 78.4" spellcheck="false"></div>
+          <div class="map-pick-row">
+            <button id="pick-start" class="mini-button">＋ PICK START ON MAP</button>
+            <button id="pick-destination" class="mini-button">＋ PICK DESTINATION</button>
+          </div>
+          <button id="calculate-btn" class="primary-button"><span>CALCULATE ROUTES</span><b>↗</b></button>
+          <button id="clear-btn" class="text-button">CLEAR ROUTES & RESET</button>
+        </section>
+
+        <section class="legend-section">
+          <div class="section-heading"><span>02</span> MAP LAYERS</div>
+          <label class="toggle-row"><span class="legend-line shortest-line"></span><span>Shortest route</span><input id="toggle-shortest" type="checkbox" checked><i></i></label>
+          <label class="toggle-row"><span class="legend-line safe-line"></span><span>Risk-aware route</span><input id="toggle-safe" type="checkbox" checked><i></i></label>
+          <label class="toggle-row"><span class="legend-dot hazard-dot"></span><span>Hazard reports</span><input id="toggle-hazards" type="checkbox" checked><i></i></label>
+        </section>
+
+        <section class="hazard-section">
+          <div class="section-heading"><span>03</span> HAZARD FEED <span class="count-pill" id="hazard-count">—</span></div>
+          <button id="open-report" class="mini-button">+ Report a hazard</button>
+          <div id="report-status" role="status"></div>
+          <div id="hazard-list" class="hazard-list"><div class="empty-state">Loading hazard intelligence…</div></div>
+          <button id="refresh-hazards" class="text-button">↻ REFRESH REPORTS</button>
+        </section>
+        <div class="panel-foot"><span class="pulse small"></span> DEMO / MANUAL REPORT DATA · NOT LIVE FLOOD DETECTION</div>
+      </aside>
+
+      <section class="map-panel">
+        <div class="map-toolbar">
+          <div><span class="eyebrow">GEOSPATIAL VIEW / 02</span><strong>MADHAPUR SECTOR</strong></div>
+          <div class="map-actions"><span class="map-chip"><span class="pulse small"></span> DEMO DATA</span><button id="fit-map" class="icon-button" title="Fit map to routes">⌗</button></div>
+        </div>
+        <div id="map" aria-label="Madhapur road network"></div>
+        <div class="map-hint" id="map-hint">SELECT A PICK BUTTON, THEN CLICK THE MAP TO SET A POINT</div>
+        <div class="map-attribution"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · LOCAL ROAD SNAPSHOT</div>
+      </section>
+
+      <aside class="results-panel">
+        <div class="eyebrow">ANALYSIS / 03</div>
+        <h2>Route <em>insights</em></h2>
+        <div id="result-placeholder" class="result-placeholder">
+          <div class="radar"><span></span><i></i></div>
+          <b>AWAITING ROUTE ANALYSIS</b>
+          <p>Choose your journey points and calculate to compare both route options.</p>
+        </div>
+        <div id="results" class="results hidden">
+          <div class="recommendation"><span class="rec-icon">↗</span><div><small>MODEL COMPARISON</small><b id="summary">Risk-aware route</b></div><span class="rec-tag">COMPARE</span></div>
+          <div class="metric-card"><small>SHORTEST ROUTE DISTANCE</small><strong id="short-distance">—</strong><span id="short-nodes">—</span></div>
+          <div class="metric-card safe-metric"><small>RISK-AWARE ROUTE DISTANCE</small><strong id="safe-distance">—</strong><span id="safe-nodes">—</span></div>
+          <p class="intro" id="snap"></p><div class="risk-comparison">
+            <div class="risk-head"><span>AVERAGE ROUTE RISK</span><small>MODEL SCORE · 0–1</small></div>
+            <div class="risk-row"><span>Shortest</span><div class="bar-track"><i id="short-bar"></i></div><b id="short-risk">—</b></div>
+            <div class="risk-row"><span>Risk-aware</span><div class="bar-track"><i id="safe-bar"></i></div><b id="safe-risk">—</b></div>
+            <div class="risk-delta"><strong id="risk-reduction">—</strong><span>change in average score vs shortest route</span></div>
+          </div>
+          <div class="tradeoff"><small>ROUTE TRADE-OFF</small><b id="distance-delta">—</b><span>additional distance compared with shortest route</span></div>
+        </div>
+        <div class="disclaimer"><b>MODEL LIMITATION</b><p>Scores reflect the current demonstration hazard reports and decay model. They are not flood probabilities, live sensor readings, or a guarantee of route safety.</p></div>
+      </aside>
+    </main>
+    <footer><span>HYDRA // FLOOD & COMMUTE ROUTE RISK ENGINE</span><span>BUILT FOR HYPERLOCAL RISK-AWARE MOBILITY</span></footer>
+  </div>
+  <dialog id="report-dialog" aria-labelledby="report-title">
+    <form id="report-form">
+      <h2 id="report-title">Report a <em>hazard</em></h2>
+      <p>Manual demo report · Unverified. Choose a point in Madhapur. Maximum radius 2 km. Expiry from 1 minute to 7 days.</p>
+      <button type="button" id="pick-hazard" class="mini-button">Pick location on map</button>
+      <div class="pair">
+        <label>Latitude<input id="lat" type="number" required step="any" min="-90" max="90" placeholder="17.449"></label>
+        <label>Longitude<input id="lng" type="number" required step="any" min="-180" max="180" placeholder="78.393"></label>
+      </div>
+      <label>Severity <output id="level" for="severity">0.50</output>
+        <input id="severity" type="range" min="0" max="1" step="0.01" value="0.5">
+      </label>
+      <div class="pair">
+        <label>Radius (m)<input id="radius" type="number" step="any" min="0.01" max="2000" required value="100"></label>
+        <label>Expires in (h)<input id="hours" type="number" step="any" min="0.016666666666666666" max="168" required value="24"></label>
+      </div>
+      <div id="report-error" role="alert"></div>
+      <button class="primary-button" id="send-report">Submit report</button>
+      <button class="text-button" type="button" id="cancel-report">Cancel</button>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/vendor/leaflet.js"></script>
+  <script src="/script.js"></script>
+</body>
+</html>
