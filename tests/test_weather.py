@@ -36,6 +36,7 @@ def source(monkeypatch):
     )
     monkeypatch.setattr(service, "datetime", clock)
     monkeypatch.setattr(service, "monotonic", lambda: 0)
+    monkeypatch.setattr(service, "sleep", Mock())
     yield payload, get
     service._fetch.cache_clear()
 
@@ -83,9 +84,86 @@ def test_failure_is_not_cached(source, error):
     if isinstance(error, ValueError):
         get.return_value.json.side_effect = [error, source[0]]
     elif isinstance(error, requests.Timeout):
-        get.side_effect = [error, get.return_value]
+        get.side_effect = [error] * 3 + [get.return_value]
     else:
         get.return_value.raise_for_status.side_effect = [error, None]
     with pytest.raises(service.WeatherUnavailable):
         service.get_weather()
     assert service.get_weather().current.temperature_2m == 28.2
+
+
+def http_failure(code, delay=None):
+    response = requests.Response()
+    response.status_code = code
+    if delay is not None:
+        response.headers["Retry-After"] = delay
+    return requests.HTTPError(response=response)
+
+
+@pytest.mark.parametrize("code", [429, 500, 502, 503, 504])
+def test_retry_status(source, code):
+    _, get = source
+    get.return_value.raise_for_status.side_effect = [http_failure(code), None]
+    assert service.get_weather().current.temperature_2m == 28.2
+    service.sleep.assert_called_once_with(1)
+    assert get.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        http_failure(400),
+        http_failure(401),
+        http_failure(429, "90"),
+        http_failure(503, "invalid"),
+        requests.exceptions.SSLError(),
+    ],
+)
+def test_fail_fast(source, error):
+    _, get = source
+    get.side_effect = error
+    with pytest.raises(service.WeatherUnavailable):
+        service.get_weather()
+    assert get.call_count == 1
+    service.sleep.assert_not_called()
+
+
+def test_recovery(source):
+    _, get = source
+    get.side_effect = [requests.Timeout(), requests.ConnectionError(), get.return_value]
+    assert service.get_weather().current.rain == 0
+    assert [c.args[0] for c in service.sleep.call_args_list] == [1, 2]
+
+
+def test_retry_after(source):
+    _, get = source
+    get.side_effect = [http_failure(429, "3"), get.return_value]
+    service.get_weather()
+    service.sleep.assert_called_once_with(3)
+
+
+def test_weather_api(source):
+    from fastapi.testclient import TestClient
+    from backend.api.main import app
+
+    client = TestClient(app)
+    response = client.get("/weather")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["current_units"]["precipitation"] == "mm"
+    assert payload["current"]["precipitation"] == 0
+    assert payload["affects_routing"] is False
+    assert client.get("/weather").json() == payload
+    assert source[1].call_count == 1
+
+
+def test_weather_api_unavailable(source):
+    from fastapi.testclient import TestClient
+    from backend.api.main import app
+
+    source[1].side_effect = http_failure(503)
+    response = TestClient(app).get("/weather")
+    assert response.status_code == 503
+    assert set(response.json()) == {"detail"}
+    assert source[1].call_count == 3
+    assert service.sleep.call_count == 2

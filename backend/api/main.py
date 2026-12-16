@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.engine.flood_risk_engine import BASE_DIR, Router, load_graph
 from backend.engine.hazard_manager import initialize_file, load_active_reports
 from backend.engine.report_submission import submit_hazard_report
+from backend.services import weather_service
 
 
 @asynccontextmanager
@@ -21,6 +22,24 @@ async def lifespan(app):
 
 
 app = FastAPI(title="HYDRA • Madhapur routing demo", version="2.0.0", lifespan=lifespan)
+
+
+@app.get("/weather", responses={503: {"description": "Weather unavailable"}})
+def current_weather():
+    """Madhapur model estimates for display only. Routing is independent."""
+    try:
+        weather = weather_service.get_weather()
+    except weather_service.WeatherUnavailable as exc:
+        raise HTTPException(
+            status_code=503, detail="Weather unavailable. Try again later."
+        ) from exc
+    return {
+        **weather.model_dump(),
+        "source": "Open-Meteo",
+        "timezone": "Asia/Kolkata",
+        "current_units": weather_service.UNITS,
+        "affects_routing": False,
+    }
 
 
 class Payload(BaseModel):

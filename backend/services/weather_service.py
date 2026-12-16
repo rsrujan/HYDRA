@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
-from time import monotonic
+from time import monotonic, sleep
 
 import requests
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -44,6 +44,38 @@ class Weather(BaseModel):
     current: Values
 
 
+def _request(params):
+    """Retry only transient failures, with at most three attempts."""
+    for attempt in range(3):
+        delay = 2**attempt
+        try:
+            response = requests.get(URL, params=params, timeout=(2, 3))
+            response.raise_for_status()
+            return response
+        except requests.exceptions.SSLError:
+            raise
+        except requests.HTTPError as exc:
+            failed = exc.response
+            if failed is None or failed.status_code not in {429, 500, 502, 503, 504}:
+                raise
+            retry_after = failed.headers.get("Retry-After")
+            if retry_after is not None:
+                # Never retry earlier than requested. Defer long or date-based waits.
+                if (
+                    not retry_after.isdecimal()
+                    or len(retry_after) > 2
+                    or int(retry_after) > 3
+                ):
+                    raise
+                delay = max(delay, int(retry_after))
+            if attempt == 2:
+                raise
+        except (requests.Timeout, requests.ConnectionError):
+            if attempt == 2:
+                raise
+        sleep(delay)
+
+
 @lru_cache(maxsize=1)
 def _fetch(window: int) -> Weather:
     """Cache successful responses for one five-minute time bucket."""
@@ -54,8 +86,7 @@ def _fetch(window: int) -> Weather:
         timezone="Asia/Kolkata",
     )
     try:
-        response = requests.get(URL, params=params, timeout=(5, 15))
-        response.raise_for_status()
+        response = _request(params)
         data = response.json()
     except (requests.RequestException, ValueError) as exc:
         raise WeatherUnavailable(
