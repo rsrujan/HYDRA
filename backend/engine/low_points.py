@@ -31,18 +31,25 @@ def find_low_points(samples):
             after += 1
         if (first > 0 and after < len(points)
                 and points[first - 1][1] > height and points[after][1] > height):
+            # For a flat bottom, use the first higher sample on each side.
+            previous = points[first - 1][1]
+            following = points[after][1]
+            depth = min(previous, following) - height
+            if not isfinite(depth):
+                raise ValueError("Relative depth exceeds the numeric range.")
             candidates.append({
                 "start_m": points[first][0],
                 "end_m": points[after - 1][0],
                 "elevation_m": height,
                 "bottom_samples": after - first,
-                "previous_elevation_m": points[first - 1][1],
-                "next_elevation_m": points[after][1],
+                "previous_elevation_m": previous,
+                "next_elevation_m": following,
+                "relative_depth_m": depth,
             })
         first = after
     return {
         "affects_routing": False,
-        "interpretation": "Local minima along the sampled route only. Flooding is unverified.",
+        "interpretation": "Relative depth measures terrain below the lower adjacent sample. Water depth is unknown.",
         "candidate_count": len(candidates),
         "candidates": candidates,
     }
