@@ -395,3 +395,66 @@ form.onsubmit = async e => {
   refresh.addEventListener("click", loadWeather);
   setInterval(loadWeather, 300000);
 })();
+
+// Rainfall covers completed hours, independently of the current weather reading.
+(() => {
+  const panel = document.querySelector(".rainfall");
+  const refresh = $("rain-refresh");
+  const status = $("rain-status");
+  const meter = $("rain-meter");
+  const hours = [3, 6, 24];
+  const valid = value => Number.isFinite(value) && value >= 0;
+
+  function render(data) {
+    let complete = true;
+    for (const h of hours) {
+      const total = data?.[`rainfall_${h}h_mm`];
+      const rate = data?.average_intensity_mm_per_hour?.[h];
+      const available = valid(total) && valid(rate);
+      complete = complete && available;
+      $("rain-" + h).textContent = available ? total + " mm" : "—";
+      $("rate-" + h).textContent = available ? rate + " mm/h" : "—";
+    }
+    const score = data?.exposure?.exposure_score;
+    const show = complete && valid(score) && score <= 1;
+    $("rain-score").textContent = show ? score.toFixed(2) + " / 1" : "—";
+    meter.hidden = !show;
+    if (show) meter.value = score;
+    else meter.removeAttribute("value");
+    return show;
+  }
+
+  async function loadRainfall() {
+    if (refresh.disabled || document.hidden) return;
+    refresh.disabled = true;
+    panel.dataset.state = "loading";
+    status.textContent = "Updating…";
+    try {
+      const response = await fetch(API_BASE + "/rainfall", {
+        cache: "no-store", signal: AbortSignal.timeout(25000)
+      });
+      if (!response.ok) throw new Error("Rainfall unavailable");
+      const data = await response.json();
+      if (data.timezone !== "Asia/Kolkata" || data.affects_routing !== false ||
+          !Number.isFinite(Date.parse(data.end + "+05:30")) ||
+          !valid(data.rainfall_3h_mm) || !valid(data.average_intensity_mm_per_hour?.[3])) {
+        throw new Error("Invalid rainfall snapshot");
+      }
+      const complete = render(data);
+      panel.dataset.state = complete ? "ready" : "partial";
+      status.textContent = "Ending " + data.end.replace("T", " ") + " IST" +
+        (complete ? "" : " · Incomplete data");
+    } catch {
+      render(null);
+      panel.dataset.state = "error";
+      status.textContent = "Unavailable · Retry in 5 min";
+    } finally {
+      refresh.disabled = false;
+    }
+  }
+
+  loadRainfall();
+  refresh.addEventListener("click", loadRainfall);
+  document.addEventListener("visibilitychange", loadRainfall);
+  setInterval(loadRainfall, 300000);
+})();

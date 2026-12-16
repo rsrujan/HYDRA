@@ -47,3 +47,29 @@
   #weather-status{order:3;width:100%}
 }
 @media(max-width:360px){.weather-values{grid-template-columns:repeat(2,1fr)}}
+
+.rainfall{padding:12px 18px;background:#0b192c;border-bottom:1px solid var(--line)}
+#rain-refresh{margin-left:auto;font:12px var(--mono);color:var(--cyan);border:1px solid #295063;border-radius:4px;padding:5px 9px;background:transparent}
+#rain-refresh:is(:hover,:focus-visible){background:#134254}
+#rain-refresh:disabled{opacity:.6;cursor:wait}
+#rain-status{font:11px var(--mono);color:#abc6df}
+.rainfall[data-state=ready] #rain-status{color:var(--green)}
+.rainfall:is([data-state=partial],[data-state=error]) #rain-status{color:var(--orange)}
+.rain-values{display:grid;grid-template-columns:repeat(3,1fr) 1.35fr;gap:10px;margin:10px 0}
+.rain-values dt,.rain-values dd{font-size:11px;color:#afc6dc;overflow-wrap:anywhere}
+.rain-values dd{margin:4px 0 0;font-family:var(--mono)}
+.rain-values dt+dd{font-size:clamp(14px,1.2vw,19px);color:#ecf7ff}
+.exposure{border-left:1px solid #29415a;padding-left:12px}
+#rain-score{color:var(--cyan)}
+#rain-meter{width:100%;height:10px;vertical-align:middle}
+#rain-meter::-webkit-meter-bar{background:#21324b;border:0}
+#rain-meter::-webkit-meter-optimum-value{background:var(--cyan)}
+#rain-meter::-moz-meter-bar{background:var(--cyan)}
+@media(max-width:1210px){
+  .rainfall{padding:10px 12px}
+  #rain-status{order:3;width:100%}
+  .rain-values{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .exposure{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:0;border:0;flex-wrap:wrap}
+  .exposure dd{margin:0}
+  .exposure dd:last-child{flex:1;min-width:50px}
+}

@@ -76,6 +76,24 @@
           </dl>
           <div class="weather-note"><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> model estimate · Excluded from route scores</div>
         </section>
+        <section class="rainfall" aria-label="Madhapur rainfall" data-state="loading">
+          <div class="weather-head">
+            <strong>Recent rainfall</strong>
+            <span id="rain-status" role="status">Loading…</span>
+            <button id="rain-refresh" type="button" aria-label="Refresh rainfall">↻ Refresh</button>
+          </div>
+          <dl class="rain-values">
+            <div><dt>Last 3 hours</dt><dd id="rain-3">—</dd><dd id="rate-3">—</dd></div>
+            <div><dt>Last 6 hours</dt><dd id="rain-6">—</dd><dd id="rate-6">—</dd></div>
+            <div><dt>Last 24 hours</dt><dd id="rain-24">—</dd><dd id="rate-24">—</dd></div>
+            <div class="exposure">
+              <dt>Experimental exposure</dt>
+              <dd id="rain-score">—</dd>
+              <dd><meter id="rain-meter" min="0" max="1" value="0" aria-label="Rainfall exposure" hidden></meter></dd>
+            </div>
+          </dl>
+          <div class="weather-note">Open-Meteo estimates · Average rates in mm/h · Exposure is experimental and excluded from routing.</div>
+        </section>
         <div id="map" aria-label="Madhapur road network"></div>
         <div class="map-hint" id="map-hint">SELECT A PICK BUTTON, THEN CLICK THE MAP TO SET A POINT</div>
         <div class="map-attribution"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · LOCAL ROAD SNAPSHOT</div>
