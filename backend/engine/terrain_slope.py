@@ -65,6 +65,8 @@ def demo_samples():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true", help="Replay the recorded profile offline")
+    parser.add_argument("--low-points", action="store_true",
+                        help="Show local minima along the profile instead of segment grades")
     args = parser.parse_args()
     if args.demo:
         samples = demo_samples()
@@ -78,7 +80,15 @@ def main():
             samples = terrain_profile(sample_route(router, route["coordinates"]))["samples"]
         except ElevationUnavailable as exc:
             raise SystemExit(str(exc)) from exc
-    result = calculate_slopes(samples)
+    if args.low_points:
+        from backend.engine.low_points import find_low_points
+
+        try:
+            result = find_low_points(samples)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+    else:
+        result = calculate_slopes(samples)
     print(json.dumps({"demo": args.demo, "source": "Copernicus DEM GLO-90 via Open-Meteo",
                       "resolution_m": 90, **result}, indent=2, allow_nan=False))
 
