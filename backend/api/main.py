@@ -11,7 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.engine.flood_risk_engine import BASE_DIR, Router, load_graph
 from backend.engine.hazard_manager import initialize_file, load_active_reports
 from backend.engine.report_submission import submit_hazard_report
-from backend.services import weather_service
+from backend.engine.rainfall_exposure import calculate_exposure
+from backend.services import rainfall_service, weather_service
 
 
 @asynccontextmanager
@@ -40,6 +41,23 @@ def current_weather():
         "current_units": weather_service.UNITS,
         "affects_routing": False,
     }
+
+
+@app.get("/rainfall", responses={503: {"description": "Rainfall unavailable"}})
+def recent_rainfall():
+    """Madhapur rainfall over completed 3, 6 and 24 hour windows in IST.
+
+    Missing older hours leave affected totals, averages and exposure null.
+    Exposure is experimental, has no effect on routing and is not a flood probability.
+    """
+    try:
+        summary = rainfall_service.get_recent_rainfall()
+        exposure = calculate_exposure(summary)
+    except (weather_service.WeatherUnavailable, ValueError) as exc:
+        raise HTTPException(
+            status_code=503, detail="Rainfall unavailable. Try again later."
+        ) from exc
+    return {**summary, "exposure": exposure}
 
 
 class Payload(BaseModel):
