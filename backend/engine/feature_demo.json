@@ -1,0 +1,23 @@
+{
+  "source": "Copernicus DEM GLO-90 via Open-Meteo",
+  "samples": [
+    {"distance_m": 0, "latitude": 17.448612, "longitude": 78.391341, "elevation_m": 578},
+    {"distance_m": 99.63, "latitude": 17.448661, "longitude": 78.392277, "elevation_m": 577},
+    {"distance_m": 199.27, "latitude": 17.448728, "longitude": 78.393211, "elevation_m": 575},
+    {"distance_m": 298.9, "latitude": 17.448558, "longitude": 78.393945, "elevation_m": 571},
+    {"distance_m": 398.54, "latitude": 17.447666, "longitude": 78.394074, "elevation_m": 573},
+    {"distance_m": 498.17, "latitude": 17.447282, "longitude": 78.394838, "elevation_m": 568},
+    {"distance_m": 597.8, "latitude": 17.447958, "longitude": 78.395242, "elevation_m": 565},
+    {"distance_m": 697.44, "latitude": 17.448804, "longitude": 78.395562, "elevation_m": 567},
+    {"distance_m": 797.07, "latitude": 17.449652, "longitude": 78.395875, "elevation_m": 564},
+    {"distance_m": 896.71, "latitude": 17.450499, "longitude": 78.39619, "elevation_m": 565},
+    {"distance_m": 996.34, "latitude": 17.451346, "longitude": 78.396505, "elevation_m": 567},
+    {"distance_m": 1095.98, "latitude": 17.451437, "longitude": 78.397326, "elevation_m": 566},
+    {"distance_m": 1195.61, "latitude": 17.451347, "longitude": 78.398258, "elevation_m": 565},
+    {"distance_m": 1295.24, "latitude": 17.452075, "longitude": 78.398641, "elevation_m": 562},
+    {"distance_m": 1394.88, "latitude": 17.452903, "longitude": 78.399008, "elevation_m": 562},
+    {"distance_m": 1494.51, "latitude": 17.453739, "longitude": 78.399346, "elevation_m": 568},
+    {"distance_m": 1594.15, "latitude": 17.454623, "longitude": 78.399312, "elevation_m": 573},
+    {"distance_m": 1693.78, "latitude": 17.454974, "longitude": 78.399887, "elevation_m": 573}
+  ]
+}
