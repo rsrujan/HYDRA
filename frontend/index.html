@@ -66,6 +66,7 @@
           <button id="show-rain" aria-controls="rain-panel" aria-expanded="false">Rainfall</button>
           <button id="show-terrain" aria-controls="terrain-panel" aria-expanded="false">Terrain</button>
           <button id="show-water" aria-controls="water-panel" aria-expanded="false">Water</button>
+          <button id="show-env" aria-controls="env-panel" aria-expanded="false">Factors</button>
         </div>
         <section id="weather-panel" class="weather" aria-label="Madhapur weather" data-state="loading">
           <div class="weather-head">
@@ -144,6 +145,25 @@
           <div id="water-results"></div>
           <div class="weather-note">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> · Local snapshot. Distance alone cannot establish flood risk or drainage capacity.</div>
         </section>
+        <section id="env-panel" aria-label="Environmental assessment" hidden>
+          <div class="terrain-head">
+            <strong>Environmental factors</strong>
+            <select id="env-route" aria-label="Assessment route">
+              <option value="shortest">Shortest</option>
+              <option value="risk_aware">Risk-aware</option>
+            </select>
+            <button id="env-load" aria-describedby="env-note" disabled>Assess route</button>
+          </div>
+          <p id="env-status" role="status">Calculate routes first.</p>
+          <div id="env-data" hidden>
+            <div id="env-summary" aria-live="polite"></div>
+            <div id="env-bars" aria-hidden="true"></div>
+            <input id="env-position" type="range" min="0" step="1" aria-label="Route sample">
+            <div id="env-values"></div>
+            <div id="env-coverage"></div>
+          </div>
+          <div id="env-note" class="weather-note">Assessment sends route samples to <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. Experimental scores exclude missing factors and do not predict flooding or change routes.</div>
+        </section>
         <div id="map" aria-label="Madhapur road network"></div>
         <div class="map-hint" id="map-hint">SELECT A PICK BUTTON, THEN CLICK THE MAP TO SET A POINT</div>
         <div class="map-attribution"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · LOCAL ROAD SNAPSHOT</div>
@@ -200,5 +220,6 @@
   <script src="/script.js"></script>
   <script src="/terrain.js"></script>
   <script src="/water.js"></script>
+  <script src="/assessment.js"></script>
 </body>
 </html>

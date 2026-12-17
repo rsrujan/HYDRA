@@ -46,6 +46,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     provider = patch.object(weather, "get_weather", return_value=sample)
     weather_call = provider.start()
     dry = {
+        "source": "test", "requested": [17.4483, 78.3915],
         "timezone": "Asia/Kolkata", "end": "2026-12-16T22:00", "affects_routing": False,
         "rainfall_3h_mm": 0, "rainfall_6h_mm": 0, "rainfall_24h_mm": 0,
         "average_intensity_mm_per_hour": {"3": 0, "6": 0, "24": 0},
@@ -213,8 +214,46 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         if os.getenv("CAPTURE"):
             page.screenshot(path=f"/tmp/hydra{width}.png", full_page=True)
         assert page.evaluate("document.documentElement.scrollWidth") <= width
+    click("show-env")
+    endpoint = "**/environmental-assessment"
+    page.route(endpoint, lambda r: r.fulfill(status=503, json={}))
+    click("env-load")
+    page.wait_for_selector('#env-status[data-error="true"]')
+    assert not page.is_visible("#env-data")
+    page.unroute(endpoint)
+    page.route(endpoint, lambda r: r.fulfill(json={"route_type": "shortest", "route_coordinates": []}))
+    click("env-load")
+    page.wait_for_selector('#env-status:has-text("Route changed")')
+    page.unroute(endpoint)
+    with patch.object(elevation_service, "get_elevations") as fetch:
+        fetch.side_effect = lambda samples: [570] * len(samples)
+        page.select_option("#env-route", "risk_aware")
+        click("env-load")
+        page.wait_for_selector("#env-data")
+        page.select_option("#env-route", "shortest")
+        assert not page.is_visible("#env-data")
+        fetch.side_effect = None
+        fetch.return_value = [p["elevation_m"] for p in demo_samples()]
+        rain_call.return_value = dry
+        click("env-load")
+        page.wait_for_selector("#env-data")
+        assert page.locator("#env-bars span").count() == 18
+        for _ in range(3):
+            page.locator("#env-position").press("ArrowRight")
+        assert "0.225" in page.inner_text("#env-summary")
+        assert page.locator("#env-values b").first.inner_text() == "0.000"
+        assert page.locator("#env-values b").last.inner_text() == "Unavailable"
+        assert page.locator(".env-marker").count() == 1
+        for width in [1440, 390]:
+            page.set_viewport_size(dict(width=width, height=960))
+            page.wait_for_timeout(400)
+            assert page.evaluate("document.documentElement.scrollWidth") <= width
+            if os.getenv("CAPTURE"):
+                page.locator("#env-panel").screenshot(path=f"/tmp/env{width}.png")
+    print("Environmental assessment passed")
     click("show-terrain")
     assert page.is_visible("#terrain-data")
+    assert page.locator(".env-marker").count() == 0
     click("fit-map")
     click("open-report")
     click("cancel-report")

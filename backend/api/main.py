@@ -1,3 +1,4 @@
+import csv
 import logging
 import sqlite3
 from contextlib import asynccontextmanager
@@ -17,7 +18,8 @@ from backend.engine.flood_risk_engine import BASE_DIR, Router, load_graph
 from backend.engine.hazard_manager import initialize_file, load_active_reports
 from backend.engine.report_submission import submit_hazard_report
 from backend.engine.rainfall_exposure import calculate_exposure
-from backend.engine import water_proximity
+from backend.engine import environmental_assessment as assessment
+from backend.engine import hotspot_proximity, route_features, water_proximity
 from backend.engine.low_points import find_low_points
 from backend.engine.terrain_slope import calculate_slopes
 from backend.services import elevation_service, rainfall_service, weather_service
@@ -229,6 +231,47 @@ def route_water(request: TerrainRequest):
         raise HTTPException(503, "Water proximity unavailable.") from exc
     return dict(**result, route_type=request.route_type, route_coordinates=coords,
                 source=layer["attribution"], feature_count=len(layer["features"]))
+
+
+@app.post("/environmental-assessment", responses={
+    400: {"description": "Invalid trip or unsampleable route"},
+    404: {"description": "No connected route"},
+    503: {"description": "Required environmental service unavailable"},
+})
+def environmental_assessment(request: TerrainRequest):
+    """Explore one route using current reports. Sends sample coordinates to Open-Meteo.
+
+    Scores are experimental and excluded from route selection. Missing components
+    are omitted from the weighted mean. Compare only like-for-like inputs.
+    """
+    terrain = route_terrain(request)
+    rain = recent_rainfall()
+    layer = water_snapshot()
+    try:
+        sites = hotspot_proximity.reviewed()
+        features = route_features.build_rows(
+            terrain["profile"]["samples"], rain, layer, mode="live"
+        )
+        for row in features:
+            row["route_type"] = request.route_type
+        rows = assessment.assess(features, sites)
+    except (OSError, csv.Error, ValueError, KeyError, TypeError, OverflowError, GEOSException) as exc:
+        raise HTTPException(503, "Environmental assessment unavailable.") from exc
+
+    return {
+        "experimental": True, "affects_routing": False,
+        "interpretation": "Relative indicator only. Flood probability and road safety are unknown.",
+        "route_type": request.route_type, "route_coordinates": terrain["route_coordinates"],
+        "snap_metres": terrain["snap_metres"], "sample_count": len(rows),
+        "rain_end_ist": rain["end"], "rain_area": rain["requested"],
+        "sources": {"terrain": terrain["profile"]["source"], "rain": rain["source"],
+                    "water": layer["attribution"]},
+        "verified_sites": len(sites), "weights": assessment.WEIGHTS,
+        "depth_reference_m": assessment.DEPTH_REFERENCE_M, "decay_m": assessment.DECAY_M,
+        "missing_counts": {key: sum(row[key] is None for row in rows)
+                           for key in assessment.WEIGHTS},
+        "samples": rows,
+    }
 
 
 app.mount("/", StaticFiles(directory=BASE_DIR / "frontend", html=True), name="frontend")
