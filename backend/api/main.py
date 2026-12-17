@@ -2,6 +2,10 @@ import logging
 import sqlite3
 from contextlib import asynccontextmanager
 from typing import Literal
+from functools import lru_cache
+from xml.etree.ElementTree import ParseError
+
+from shapely.errors import GEOSException
 
 import networkx as nx
 from fastapi import FastAPI, HTTPException
@@ -13,6 +17,7 @@ from backend.engine.flood_risk_engine import BASE_DIR, Router, load_graph
 from backend.engine.hazard_manager import initialize_file, load_active_reports
 from backend.engine.report_submission import submit_hazard_report
 from backend.engine.rainfall_exposure import calculate_exposure
+from backend.engine import water_proximity
 from backend.engine.low_points import find_low_points
 from backend.engine.terrain_slope import calculate_slopes
 from backend.services import elevation_service, rainfall_service, weather_service
@@ -191,6 +196,39 @@ def route_terrain(request: TerrainRequest):
         "slopes": slopes,
         "low_points": lows,
     }
+
+
+@lru_cache(maxsize=1)
+def water_snapshot():
+    """Cache only successful reads of the local, immutable OSM snapshot."""
+    try:
+        return water_proximity.extract_water()
+    except (OSError, ParseError, KeyError, TypeError, ValueError, GEOSException) as exc:
+        raise HTTPException(503, "Mapped water features unavailable.") from exc
+
+
+@app.get("/water/features")
+def water_features():
+    """Return the local GeoJSON inventory with OpenStreetMap attribution."""
+    return water_snapshot()
+
+
+@app.post("/water/proximity")
+def route_water(request: TerrainRequest):
+    """Measure minimum horizontal distances along the selected route in metres.
+
+    Null means that feature type is absent from the snapshot. The closest
+    points describe map geometry only. No estimate of flooding is made.
+    """
+    comparison = calculate_routes(request)
+    coords = comparison[request.route_type + "_route"]["coordinates"]
+    layer = water_snapshot()
+    try:
+        result = water_proximity.route_proximity(coords, layer)
+    except (ValueError, GEOSException) as exc:
+        raise HTTPException(503, "Water proximity unavailable.") from exc
+    return dict(**result, route_type=request.route_type, route_coordinates=coords,
+                source=layer["attribution"], feature_count=len(layer["features"]))
 
 
 app.mount("/", StaticFiles(directory=BASE_DIR / "frontend", html=True), name="frontend")

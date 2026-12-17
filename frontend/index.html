@@ -65,6 +65,7 @@
           <button id="show-weather" aria-controls="weather-panel" aria-expanded="true">Weather</button>
           <button id="show-rain" aria-controls="rain-panel" aria-expanded="false">Rainfall</button>
           <button id="show-terrain" aria-controls="terrain-panel" aria-expanded="false">Terrain</button>
+          <button id="show-water" aria-controls="water-panel" aria-expanded="false">Water</button>
         </div>
         <section id="weather-panel" class="weather" aria-label="Madhapur weather" data-state="loading">
           <div class="weather-head">
@@ -130,6 +131,19 @@
           </div>
           <div class="weather-note">Analysis sends route samples to <a href="https://open-meteo.com/en/docs/elevation-api" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · Copernicus GLO-90, 90 m resolution. Low points show relative terrain depth. Flooding is unverified.</div>
         </section>
+        <section id="water-panel" aria-label="Mapped water features" hidden>
+          <div class="terrain-head">
+            <strong>Water near the route</strong>
+            <select id="water-route" aria-label="Water analysis route">
+              <option value="shortest">Shortest</option>
+              <option value="risk_aware">Risk-aware</option>
+            </select>
+            <button id="water-load" disabled>Measure</button>
+          </div>
+          <p id="water-status" role="status">Calculate routes to measure distances.</p>
+          <div id="water-results"></div>
+          <div class="weather-note">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> · Local snapshot. Distance alone cannot establish flood risk or drainage capacity.</div>
+        </section>
         <div id="map" aria-label="Madhapur road network"></div>
         <div class="map-hint" id="map-hint">SELECT A PICK BUTTON, THEN CLICK THE MAP TO SET A POINT</div>
         <div class="map-attribution"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · LOCAL ROAD SNAPSHOT</div>
@@ -185,5 +199,6 @@
   <script src="/vendor/leaflet.js"></script>
   <script src="/script.js"></script>
   <script src="/terrain.js"></script>
+  <script src="/water.js"></script>
 </body>
 </html>

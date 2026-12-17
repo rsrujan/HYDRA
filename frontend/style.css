@@ -105,3 +105,23 @@
   .profile-axis{gap:4px}
   #profile-readout{text-align:center;order:3;width:100%}
 }
+
+#water-panel{background:#0b192c;padding:12px 16px;border-bottom:1px solid var(--line);font-size:14px}
+#water-panel button,#water-route{border:1px solid #31516b;border-radius:4px;background:#101e35;color:#e4f4ff;padding:8px;font:12px var(--mono);cursor:pointer}
+#water-panel #water-load{background:var(--cyan);color:#061828;font-weight:bold}
+#water-panel button:disabled{opacity:.6;cursor:default}
+#water-status{font:11px/1.5 var(--mono);color:#bcd2e9}
+#water-status[data-error=true]{color:var(--orange)}
+#water-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+#water-results button{text-align:left;overflow-wrap:anywhere;border-top:2px solid var(--kind)}
+#water-results button:is(:hover,:focus-visible,[aria-pressed=true]){background:#19344c;border-color:var(--kind)}
+#water-results strong{display:block;font-size:17px;color:var(--kind);margin:6px 0}
+#water-results small{font:11px var(--sans);color:#bdd0e5}
+@media(max-width:700px){
+  .panel-tabs button{font-size:11px}
+  #water-panel{padding:10px}
+  #water-results{grid-template-columns:1fr}
+  #water-results button{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  #water-results small{max-width:35%}
+  #water-results strong{font-size:14px}
+}

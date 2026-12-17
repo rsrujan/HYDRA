@@ -183,15 +183,39 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         assert page.locator(".terrain-low").count() == 0
         click("show-terrain")
         assert page.locator(".terrain-low").count() == 4
+    click("show-water")
+    page.route("**/water/features", lambda r: r.fulfill(status=503, json={}))
+    click("water-load")
+    page.wait_for_selector('#water-status[data-error="true"]')
+    assert page.inner_text("#results") == original
+    page.unroute("**/water/features")
+    page.select_option("#water-route", "risk_aware")
+    with page.expect_response("**/water/proximity") as water:
+        click("water-load")
+    assert water.value.json()["route_type"] == "risk_aware"
+    page.wait_for_selector("#water-results button")
+    page.select_option("#water-route", "shortest")
+    assert page.locator("#water-results button").count() == 0
+    click("water-load")
+    page.wait_for_selector('#water-results button:has-text("298.68 m")')
+    assert page.locator("#water-results button").count() == 3
+    assert "721.73 m" in page.inner_text("#water-results")
+    assert "1060.42 m" in page.inner_text("#water-results")
+    page.locator("#water-results button").last.click()
+    assert page.locator("#water-results button").last.get_attribute("aria-pressed") == "true"
+    page.locator("#water-results button").first.click()
     page.wait_for_timeout(3700)
     for width, height in [(1440, 1000), (390, 844)]:
         page.set_viewport_size(dict(width=width, height=height))
         page.wait_for_timeout(500)
+        page.locator("#water-results button").first.click()
         print(width, page.evaluate("document.documentElement.scrollWidth"))
         if os.getenv("CAPTURE"):
             page.screenshot(path=f"/tmp/hydra{width}.png", full_page=True)
         assert page.evaluate("document.documentElement.scrollWidth") <= width
+    click("show-terrain")
     assert page.is_visible("#terrain-data")
+    click("fit-map")
     click("open-report")
     click("cancel-report")
 
@@ -210,6 +234,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     page.wait_for_selector('#report-status:has-text("Refresh the feed")')
     assert not page.is_visible("#terrain-data")
     assert page.locator(".terrain-low").count() == 0
+    assert page.locator("#water-results button").count() == 0
     page.unroute("**/hazards")
     click("refresh-hazards")
     page.wait_for_selector('#hazard-count:has-text("2")')
