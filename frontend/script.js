@@ -403,7 +403,7 @@ form.onsubmit = async e => {
     } catch {
       for (const [id] of fields) $(id).textContent = "—";
       panel.dataset.state = "error";
-      status.textContent = "Unavailable · Retry in 5 min";
+      status.textContent = "Weather unavailable · Routes use separate data · Auto-retry every 5 min";
     } finally {
       refresh.disabled = false;
     }
@@ -464,7 +464,7 @@ form.onsubmit = async e => {
     } catch {
       render(null);
       panel.dataset.state = "error";
-      status.textContent = "Unavailable · Retry in 5 min";
+      status.textContent = "Rainfall unavailable · Routes use separate data · Auto-retry every 5 min";
     } finally {
       refresh.disabled = false;
     }

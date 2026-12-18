@@ -25,6 +25,7 @@ from backend.engine import environmental_route, segment_cache
 from backend.engine.prepared_segments import MissingLayer, SegmentStore
 from backend.engine.low_points import find_low_points
 from backend.engine.terrain_slope import calculate_slopes
+from backend.services.forecast_log import log_forecast_error
 from backend.services import elevation_service, rainfall_service, weather_service
 
 
@@ -53,6 +54,7 @@ def current_weather():
     try:
         weather = weather_service.get_weather()
     except weather_service.WeatherUnavailable as exc:
+        log_forecast_error("weather", exc)
         raise HTTPException(
             status_code=503, detail="Weather unavailable. Try again later."
         ) from exc
@@ -76,6 +78,7 @@ def recent_rainfall():
         summary = rainfall_service.get_recent_rainfall()
         exposure = calculate_exposure(summary)
     except (weather_service.WeatherUnavailable, ValueError) as exc:
+        log_forecast_error("rainfall", exc)
         raise HTTPException(
             status_code=503, detail="Rainfall unavailable. Try again later."
         ) from exc
