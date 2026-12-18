@@ -14,12 +14,12 @@ fetch("/roads.json").then(r => r.json()).then(groups => {
     weight:i ? 4 : 2, opacity:0.95
   }).addTo(map));
 }).catch(() => notify("Road layer unavailable. Reload the dashboard."));
-new ResizeObserver(() =>  { map.invalidateSize(); if (lastRoutes) map.fitBounds(L.featureGroup([shortestPolyline, safePolyline]).getBounds().pad(.15), {animate:false}); }).observe(document.getElementById("map"));
+new ResizeObserver(() =>  { map.invalidateSize(); if (lastRoutes) map.fitBounds(routeBounds().pad(.15), {animate:false}); }).observe(document.getElementById("map"));
 
 const routeLayer = L.layerGroup().addTo(map);
 const hazardLayer = L.layerGroup().addTo(map);
 const pointLayer = L.layerGroup().addTo(map);
-let shortestPolyline = null, safePolyline = null, pickMode = null, lastRoutes = null;
+let environmentalPolyline = null, shortestPolyline = null, safePolyline = null, pickMode = null, lastRoutes = null;
 let startPoint = [...DEFAULT_START], destinationPoint = [...DEFAULT_DESTINATION];
 let toastTimer;
 
@@ -88,6 +88,9 @@ $("destination-input").addEventListener("change", () => {
 
 function formatKm(metres) { return `${(metres / 1000).toFixed(2)} km`; }
 function formatRisk(value) { return value.toFixed(3); }
+function routeBounds() {
+  return L.featureGroup([shortestPolyline, safePolyline, environmentalPolyline].filter(Boolean)).getBounds();
+}
 function drawRoutes(data) {
   routeLayer.clearLayers();
   shortestPolyline = L.polyline(data.shortest_route.coordinates.map(p => [p.latitude, p.longitude]), {
@@ -96,18 +99,25 @@ function drawRoutes(data) {
   safePolyline = L.polyline(data.risk_aware_route.coordinates.map(p => [p.latitude, p.longitude]), {
     color: "#63ffb0", weight: 5, opacity: .95, lineCap: "round", lineJoin: "round", dashArray: "10 7"
   }).addTo(routeLayer).bindTooltip("Risk-aware route");
+  environmentalPolyline = data.environmental_route ? L.polyline(
+    data.environmental_route.coordinates.map(p => [p.latitude, p.longitude]),
+    {color:"#c59aff", weight:8, dashArray:"1 16", lineCap:"round", className:"third-path"}
+  ).bindTooltip("Environmental · experimental") : null;
   updateRouteVisibility();
-  const bounds = L.featureGroup([shortestPolyline, safePolyline]).getBounds();
+  const bounds = routeBounds();
   if (bounds.isValid()) map.fitBounds(bounds.pad(.15));
 }
 function updateRouteVisibility() {
-  if (shortestPolyline) $("toggle-shortest").checked ? routeLayer.addLayer(shortestPolyline) : routeLayer.removeLayer(shortestPolyline);
-  if (safePolyline) $("toggle-safe").checked ? routeLayer.addLayer(safePolyline) : routeLayer.removeLayer(safePolyline);
+  routeLayer.clearLayers();
+  if (shortestPolyline && $("toggle-shortest").checked) routeLayer.addLayer(shortestPolyline);
+  if (safePolyline && $("toggle-safe").checked) routeLayer.addLayer(safePolyline);
+  if (environmentalPolyline && $("toggle-environmental").checked) routeLayer.addLayer(environmentalPolyline);
 }
 function renderResults(data) {
   const a = data.shortest_route, b = data.risk_aware_route;
   const same = JSON.stringify(a.coordinates) === JSON.stringify(b.coordinates);
   $("summary").textContent = same ? "Same route" : "Different routes";
+  renderComparison(data);
   $("snap").textContent = `Distance to route nodes · Start ${data.snap_metres[0]} m · End ${data.snap_metres[1]} m. These gaps are excluded. ${data.active_reports ? data.active_reports + (data.active_reports === 1 ? " active report." : " active reports.") : "No active reports. Flood conditions unknown."}`;
   const reduction = a.average_risk > 0 ? (1 - b.average_risk / a.average_risk) * 100 : 0;
   const extra = b.distance - a.distance;
@@ -125,7 +135,9 @@ function renderResults(data) {
   $("results").classList.remove("hidden");
 }
 function invalidateRoutes() {
-  lastRoutes = shortestPolyline = safePolyline = null;
+  $("results").querySelectorAll(".route-detail").forEach(el => el.remove());
+  $("compare-status").textContent = "";
+  lastRoutes = environmentalPolyline = shortestPolyline = safePolyline = null;
   document.dispatchEvent(new Event("journeychange"));
   routeLayer.clearLayers();
   $("results").classList.add("hidden");
@@ -135,7 +147,8 @@ for (const id of ["start-input","destination-input"]) $(id).addEventListener("in
 async function calculateRoutes() {
   invalidateRoutes();
   setPickMode(null);
-  const controls = ["start-input","destination-input","pick-start","pick-destination","clear-btn","refresh-hazards"];
+  const experimental = $("compare-env").checked;
+  const controls = ["compare-env","compare-layer","compare-factor","start-input","destination-input","pick-start","pick-destination","clear-btn","refresh-hazards"];
   controls.forEach(id => $(id).disabled = true);
   const button = $("calculate-btn");
   $("open-report").disabled = true;
@@ -144,15 +157,17 @@ async function calculateRoutes() {
   try {
     startPoint = parseCoordinate($("start-input").value, "Start");
     destinationPoint = parseCoordinate($("destination-input").value, "Destination");
-    const response = await fetch(`${API_BASE}/routes`, {
+    const options = experimental ? {layer:$("compare-layer").value, factor:$("compare-factor").valueAsNumber} : {};
+    const response = await fetch(API_BASE + (experimental ? "/routes/environmental" : "/routes"), {
       signal: AbortSignal.timeout(20000), method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
       body: JSON.stringify({
-        start_latitude: startPoint[0], start_longitude: startPoint[1],
+        ...options, start_latitude: startPoint[0], start_longitude: startPoint[1],
         destination_latitude: destinationPoint[0], destination_longitude: destinationPoint[1]
       })
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail || `Route request failed (${response.status}).`);
+    const raw = await response.json();
+    if (!response.ok) throw new Error(typeof raw.detail === "string" ? raw.detail : `Route request failed (${response.status}).`);
+    const data = experimental ? comparisonData(raw, options) : raw;
     if (!data.shortest_route?.coordinates?.length || !data.risk_aware_route?.coordinates?.length) {
       throw new Error("The API response did not contain route coordinates.");
     }
@@ -161,9 +176,11 @@ async function calculateRoutes() {
     drawRoutes(data);
     drawJourneyPoints();
     renderResults(data);
-    notify("Both route options calculated successfully.");
+    notify(experimental ? "Three routes compared." : "Both route options calculated successfully.");
     return true;
   } catch (error) {
+    invalidateRoutes();
+    if (experimental) $("compare-status").textContent = "Comparison unavailable. Retry or turn off comparison and calculate again.";
     notify(error.message || "Could not connect to the route API.");
   } finally {
     $("open-report").disabled = false;
@@ -175,6 +192,7 @@ async function calculateRoutes() {
 $("calculate-btn").addEventListener("click", calculateRoutes);
 $("clear-btn").addEventListener("click", () => {
   invalidateRoutes();
+  resetComparison();
   startPoint = [...DEFAULT_START]; destinationPoint = [...DEFAULT_DESTINATION];
   syncInputs(); $("results").classList.add("hidden"); $("result-placeholder").classList.remove("hidden");
   setPickMode(null); map.setView([17.4515, 78.3955], 15); notify("Map reset.");

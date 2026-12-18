@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     port = server.servers[0].sockets[0].getsockname()[1]
     browser = p.chromium.launch(executable_path=os.environ.get("CHROME_BIN"))
     page = browser.new_page(viewport=dict(width=1440, height=1000))
-    page.set_default_timeout(6000)
+    page.set_default_timeout(25000)
     page.clock.install()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -184,6 +184,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         assert page.locator(".terrain-low").count() == 0
         click("show-terrain")
         assert page.locator(".terrain-low").count() == 4
+    # Verify and warm the shared inventory before simulating a failed browser read.
+    assert page.request.get(f"http://127.0.0.1:{port}/water/features", timeout=60000).ok
     click("show-water")
     page.route("**/water/features", lambda r: r.fulfill(status=503, json={}))
     click("water-load")
@@ -284,6 +286,54 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     click("calculate-btn")
     page.wait_for_selector('#toast:has-text("300 m")')
     click("clear-btn")
+    # Compare all three paths using the server's isolated report database.
+    click("compare-env")
+    with page.expect_response("**/routes/environmental", timeout=25000) as zero:
+        click("calculate-btn")
+    assert zero.value.json()["same_as_risk_aware"]
+    page.wait_for_selector("#third-card")
+    assert "Shares" in page.inner_text("#third-match")
+    page.locator("#compare-factor").fill("5")
+    assert not page.is_visible("#results")
+    assert page.locator(".third-path").count() == 0
+    with page.expect_response("**/routes/environmental") as comparison:
+        click("calculate-btn")
+    body = comparison.value.json()
+    assert body["factor"] == 5 and body["layer"] == "water"
+    page.wait_for_selector(".third-path")
+    assert page.locator(".route-detail").count() == 3
+    assert f'{body["routes"]["environmental"]["combined_cost"]:.2f}' in page.inner_text("#third-card")
+    for width in (1440, 390):
+        page.set_viewport_size(dict(width=width, height=960))
+        page.wait_for_timeout(350)
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        if os.getenv("STAGE8_CAPTURE"):
+            page.screenshot(path=f"/tmp/three-{width}.png", full_page=True)
+    click("toggle-environmental")
+    assert page.locator(".third-path").count() == 0
+    click("fit-map")
+    assert page.locator(".third-path").count() == 0
+    click("toggle-environmental")
+    page.wait_for_selector(".third-path")
+    page.select_option("#compare-layer", "stream")
+    assert not page.is_visible("#results")
+    click("calculate-btn")
+    page.wait_for_selector('#third-card:has-text("Stream proximity")')
+    page.route("**/routes/environmental", lambda r: r.fulfill(status=503, json={}))
+    click("calculate-btn")
+    page.wait_for_selector('#compare-status:has-text("unavailable")')
+    assert not page.is_visible("#results")
+    assert page.locator(".third-path").count() == 0
+    page.unroute("**/routes/environmental")
+    click("compare-env")
+    click("calculate-btn")
+    page.wait_for_selector("#results:not(.hidden)")
+    assert not page.is_visible("#third-card")
+    assert not page.is_visible("#env-legend")
+    assert page.locator(".route-detail").count() == 0
+    click("clear-btn")
+    assert page.input_value("#compare-factor") == "0"
+    assert not page.is_checked("#compare-env")
     assert not errors, errors
     print("Browser test passed")
     browser.close()

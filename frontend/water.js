@@ -19,7 +19,7 @@
 
   function restoreRoute() {
     if (selected && lastRoutes && !panel.hidden) {
-      map.fitBounds(L.featureGroup([shortestPolyline, safePolyline]).getBounds().pad(.15), {animate:false});
+      map.fitBounds(routeBounds().pad(.15), {animate:false});
     }
   }
 

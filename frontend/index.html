@@ -35,6 +35,18 @@
             <button id="pick-start" class="mini-button">＋ PICK START ON MAP</button>
             <button id="pick-destination" class="mini-button">＋ PICK DESTINATION</button>
           </div>
+          <div class="route-experiment">
+            <label class="toggle-row"><span>Compare environmental route</span><input type="checkbox" id="compare-env" aria-controls="compare-settings"></label>
+            <div id="compare-settings" hidden>
+              <label for="compare-layer">Proximity to</label>
+              <select id="compare-layer"><option value="water">Water bodies</option><option value="wetland">Wetlands</option><option value="stream">Streams</option></select>
+              <label for="compare-factor">Sensitivity</label>
+              <output id="compare-value" for="compare-factor">0 / 10</output>
+              <input id="compare-factor" type="range" min="0" max="10" step="1" value="0">
+              <p>Experimental · Higher values penalize nearby roads more. Zero matches risk-aware routing. Proximity cannot predict flooding.</p>
+            </div>
+          </div>
+          <div role="status" id="compare-status"></div>
           <button id="calculate-btn" class="primary-button"><span>CALCULATE ROUTES</span><b>↗</b></button>
           <button id="clear-btn" class="text-button">CLEAR ROUTES & RESET</button>
         </section>
@@ -43,6 +55,7 @@
           <div class="section-heading"><span>02</span> MAP LAYERS</div>
           <label class="toggle-row"><span class="legend-line shortest-line"></span><span>Shortest route</span><input id="toggle-shortest" type="checkbox" checked><i></i></label>
           <label class="toggle-row"><span class="legend-line safe-line"></span><span>Risk-aware route</span><input id="toggle-safe" type="checkbox" checked><i></i></label>
+          <label class="toggle-row" id="env-legend" hidden><span class="legend-line env-line"></span><span>Environmental route</span><input id="toggle-environmental" type="checkbox" checked><i></i></label>
           <label class="toggle-row"><span class="legend-dot hazard-dot"></span><span>Hazard reports</span><input id="toggle-hazards" type="checkbox" checked><i></i></label>
         </section>
 
@@ -181,13 +194,19 @@
           <div class="recommendation"><span class="rec-icon">↗</span><div><small>MODEL COMPARISON</small><b id="summary">Risk-aware route</b></div><span class="rec-tag">COMPARE</span></div>
           <div class="metric-card"><small>SHORTEST ROUTE DISTANCE</small><strong id="short-distance">—</strong><span id="short-nodes">—</span></div>
           <div class="metric-card safe-metric"><small>RISK-AWARE ROUTE DISTANCE</small><strong id="safe-distance">—</strong><span id="safe-nodes">—</span></div>
+          <div id="third-card" class="metric-card third-metric" hidden>
+            <small>ENVIRONMENTAL · EXPERIMENTAL</small>
+            <strong id="third-distance"></strong><span id="third-delta"></span>
+            <p id="third-match"></p>
+          </div>
           <p class="intro" id="snap"></p><div class="risk-comparison">
-            <div class="risk-head"><span>AVERAGE ROUTE RISK</span><small>MODEL SCORE · 0–1</small></div>
+            <div class="risk-head"><span>AVERAGE REPORT SCORE</span><small>MODEL SCORE · 0–1</small></div>
             <div class="risk-row"><span>Shortest</span><div class="bar-track"><i id="short-bar"></i></div><b id="short-risk">—</b></div>
             <div class="risk-row"><span>Risk-aware</span><div class="bar-track"><i id="safe-bar"></i></div><b id="safe-risk">—</b></div>
-            <div class="risk-delta"><strong id="risk-reduction">—</strong><span>change in average score vs shortest route</span></div>
+            <div class="risk-row" id="third-row" hidden><span>Environmental</span><div class="bar-track"><i id="third-bar"></i></div><b id="third-risk"></b></div>
+            <div class="risk-delta"><strong id="risk-reduction">—</strong><span>risk-aware score change vs shortest</span></div>
           </div>
-          <div class="tradeoff"><small>ROUTE TRADE-OFF</small><b id="distance-delta">—</b><span>additional distance compared with shortest route</span></div>
+          <div class="tradeoff"><small>ROUTE TRADE-OFF</small><b id="distance-delta">—</b><span>risk-aware distance change vs shortest</span></div>
         </div>
         <div class="disclaimer"><b>MODEL LIMITATION</b><p>Scores reflect the current demonstration hazard reports and decay model. They are not flood probabilities, live sensor readings, or a guarantee of route safety.</p></div>
       </aside>
@@ -218,6 +237,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/vendor/leaflet.js"></script>
   <script src="/script.js"></script>
+  <script src="/route-comparison.js"></script>
   <script src="/terrain.js"></script>
   <script src="/water.js"></script>
   <script src="/assessment.js"></script>
