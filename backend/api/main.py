@@ -2,7 +2,6 @@ import csv
 import logging
 import sqlite3
 from contextlib import asynccontextmanager
-from threading import Lock
 from typing import Literal
 from functools import lru_cache
 from xml.etree.ElementTree import ParseError
@@ -22,6 +21,7 @@ from backend.engine.rainfall_exposure import calculate_exposure
 from backend.engine import environmental_assessment as assessment
 from backend.engine import hotspot_proximity, route_features, water_proximity
 from backend.engine import environmental_route, segment_cache
+from backend.engine.prepared_segments import MissingLayer, SegmentStore
 from backend.engine.low_points import find_low_points
 from backend.engine.terrain_slope import calculate_slopes
 from backend.services import elevation_service, rainfall_service, weather_service
@@ -31,6 +31,7 @@ from backend.services import elevation_service, rainfall_service, weather_servic
 async def lifespan(app):
     initialize_file()
     app.state.router = Router(load_graph())
+    app.state.segment_store = SegmentStore(app.state.router)
     yield
 
 
@@ -158,9 +159,6 @@ class EnvironmentalRouteRequest(RouteRequest):
     factor: float = Field(default=0.0, ge=0, le=10)
 
 
-_segment_lock = Lock()
-
-
 @app.post("/routes/environmental", responses={
     400: {"description": "Invalid road endpoints"},
     404: {"description": "No connecting route"},
@@ -178,15 +176,13 @@ def environmental_routes(request: EnvironmentalRouteRequest):
         raise HTTPException(400, str(exc)) from exc
 
     try:
-        # Serialize cold builds in this worker. Recheck the fingerprint on every call.
-        with _segment_lock:
-            rows, _ = segment_cache.load()
-        if any(row[f"{request.layer}_proximity"] is None for row in rows):
-            raise HTTPException(503, f"Missing {request.layer} proximity. Choose another layer.")
+        rows = app.state.segment_store.get(request.layer)
         reports = load_active_reports()
         result = environmental_route.compare(
             router, rows, start, end, reports, layer=request.layer, factor=request.factor
         )
+    except MissingLayer as exc:
+        raise HTTPException(503, str(exc)) from exc
     except nx.NetworkXNoPath as exc:
         raise HTTPException(404, "No connected driving route between these junctions.") from exc
     except (OSError, ValueError, KeyError, TypeError, OverflowError, csv.Error,

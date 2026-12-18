@@ -9,6 +9,7 @@ from shapely.geometry import Point
 from . import segment_cache
 from .flood_risk_engine import DESTINATION, START, Router, load_graph
 from .segment_costs import evaluate
+from .prepared_segments import PreparedLayer
 from .segment_features import KINDS
 from .water_proximity import SOURCE
 
@@ -49,7 +50,10 @@ def compare(router, rows, start, end, reports, *, layer="water", factor=0.0):
     v, b = router.snap(end)
     if u == v:
         raise ValueError("Select two different road nodes")
-    costs = evaluate(router, rows, reports, layer, factor)
+    if isinstance(rows, PreparedLayer):
+        costs = rows.costs(router, reports, layer, factor)
+    else:
+        costs = evaluate(router, rows, reports, layer, factor)
     routes = {name: select(router, costs, u, v, metric)
               for name, metric in OBJECTIVES.items()}
     for name, metric in OBJECTIVES.items():
