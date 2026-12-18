@@ -1,0 +1,21 @@
+services:
+  hydra:
+    build: .
+    ports:
+      - "127.0.0.1:8001:8001"
+    volumes:
+      - hydra_state:/state
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=128m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+volumes:
+  hydra_state: {}

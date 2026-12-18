@@ -1,0 +1,17 @@
+name: Container smoke test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose up --build --detach --wait --wait-timeout 180
+      - run: python tests/deployment_smoke.py
+      - if: failure()
+        run: docker compose logs --tail 60
+      - if: always()
+        run: docker compose down

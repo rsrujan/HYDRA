@@ -272,6 +272,8 @@ async function checkHealth() {
     const response = await fetch(`${API_BASE}/health`);
     const data = await response.json();
     if (!response.ok || !data.road_network_loaded) throw new Error("Engine unavailable");
+    $("open-report").hidden = data.report_writes === false;
+    if (data.report_writes === false) $("report-status").textContent = "Read-only demo · Report submissions disabled.";
     $("connection-label").textContent = "ROUTE ENGINE CONNECTED";
   } catch (_) {
     $("connection-label").textContent = "ENGINE CONNECTION FAILED";

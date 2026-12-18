@@ -1,5 +1,5 @@
 import csv
-import logging
+import os
 import sqlite3
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.api import operations
 from backend.engine.flood_risk_engine import BASE_DIR, Router, load_graph
 from backend.engine.hazard_manager import initialize_file, load_active_reports
 from backend.engine.report_submission import submit_hazard_report
@@ -32,10 +33,18 @@ async def lifespan(app):
     initialize_file()
     app.state.router = Router(load_graph())
     app.state.segment_store = SegmentStore(app.state.router)
-    yield
+    handlers = operations.configure()
+    try:
+        yield
+    finally:
+        for handler in handlers:
+            operations.LOG.removeHandler(handler)
+            handler.close()
 
 
-app = FastAPI(title="HYDRA • Madhapur routing demo", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="HYDRA • Madhapur routing demo", version="2.0.0", lifespan=lifespan,
+              openapi_url=None if os.getenv("HYDRA_DOCS") == "0" else "/openapi.json")
+app.add_middleware(operations.Operations)
 
 
 @app.get("/weather", responses={503: {"description": "Weather unavailable"}})
@@ -98,7 +107,7 @@ class TerrainRequest(RouteRequest):
 
 @app.exception_handler(sqlite3.Error)
 async def unavailable(request, exc):
-    logging.exception("Report storage error")
+    operations.log_error("report_storage_error", exc)
     return JSONResponse(
         status_code=503, content={"detail": "Report storage unavailable. Please retry."}
     )
@@ -111,6 +120,7 @@ def health_check():
         status="running",
         project=app.title,
         road_network_loaded=True,
+        report_writes=operations.writes_enabled(),
         nodes=len(g),
         edges=g.number_of_edges(),
         excluded_edges=g.graph["excluded"],
@@ -129,6 +139,8 @@ def get_hazards():
 
 @app.post("/hazards")
 def create_hazard(request: HazardRequest):
+    if not operations.writes_enabled():
+        raise HTTPException(403, "Report submissions are disabled for this demo.")
     if not (
         17.435 <= request.latitude <= 17.462 and 78.377 <= request.longitude <= 78.406
     ):
@@ -187,7 +199,7 @@ def environmental_routes(request: EnvironmentalRouteRequest):
         raise HTTPException(404, "No connected driving route between these junctions.") from exc
     except (OSError, ValueError, KeyError, TypeError, OverflowError, csv.Error,
             ParseError, GEOSException, nx.NetworkXError) as exc:
-        logging.exception("Environmental route comparison unavailable")
+        operations.log_error("comparison_error", exc)
         raise HTTPException(503, "Environmental route comparison unavailable.") from exc
 
     for route in result["routes"].values():
