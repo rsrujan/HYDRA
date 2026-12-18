@@ -2,6 +2,7 @@ import csv
 import logging
 import sqlite3
 from contextlib import asynccontextmanager
+from threading import Lock
 from typing import Literal
 from functools import lru_cache
 from xml.etree.ElementTree import ParseError
@@ -20,6 +21,7 @@ from backend.engine.report_submission import submit_hazard_report
 from backend.engine.rainfall_exposure import calculate_exposure
 from backend.engine import environmental_assessment as assessment
 from backend.engine import hotspot_proximity, route_features, water_proximity
+from backend.engine import environmental_route, segment_cache
 from backend.engine.low_points import find_low_points
 from backend.engine.terrain_slope import calculate_slopes
 from backend.services import elevation_service, rainfall_service, weather_service
@@ -148,6 +150,54 @@ def calculate_routes(request: RouteRequest):
         raise HTTPException(
             404, "No connected driving route between these junctions."
         ) from e
+
+
+class EnvironmentalRouteRequest(RouteRequest):
+    model_config = ConfigDict(strict=True)
+    layer: Literal["water", "wetland", "stream", "hotspot"] = "water"
+    factor: float = Field(default=0.0, ge=0, le=10)
+
+
+_segment_lock = Lock()
+
+
+@app.post("/routes/environmental", responses={
+    400: {"description": "Invalid road endpoints"},
+    404: {"description": "No connecting route"},
+    503: {"description": "Reports or segment data unavailable"},
+})
+def environmental_routes(request: EnvironmentalRouteRequest):
+    """Experimental comparison using a single snapshot of active demo/manual reports."""
+    router = app.state.router
+    start = (request.start_latitude, request.start_longitude)
+    end = (request.destination_latitude, request.destination_longitude)
+    try:
+        if router.snap(start)[0] == router.snap(end)[0]:
+            raise ValueError("Select two different road nodes")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    try:
+        # Serialize cold builds in this worker. Recheck the fingerprint on every call.
+        with _segment_lock:
+            rows, _ = segment_cache.load()
+        if any(row[f"{request.layer}_proximity"] is None for row in rows):
+            raise HTTPException(503, f"Missing {request.layer} proximity. Choose another layer.")
+        reports = load_active_reports()
+        result = environmental_route.compare(
+            router, rows, start, end, reports, layer=request.layer, factor=request.factor
+        )
+    except nx.NetworkXNoPath as exc:
+        raise HTTPException(404, "No connected driving route between these junctions.") from exc
+    except (OSError, ValueError, KeyError, TypeError, OverflowError, csv.Error,
+            ParseError, GEOSException, nx.NetworkXError) as exc:
+        logging.exception("Environmental route comparison unavailable")
+        raise HTTPException(503, "Environmental route comparison unavailable.") from exc
+
+    for route in result["routes"].values():
+        del route["edges"]
+    return dict(**result, hazard_data_type="simulated_and_manual_demo_reports",
+                interpretation="Experimental proximity comparison. Flood conditions and road safety are unknown.")
 
 
 @app.post("/terrain", responses={
