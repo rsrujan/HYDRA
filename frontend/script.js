@@ -384,24 +384,30 @@ form.onsubmit = async e => {
     panel.dataset.state = "loading";
     status.textContent = "Updating…";
     try {
-      const response = await fetch(API_BASE + "/weather", {
+      const response = await fetch(API_BASE + "/weather?display_backup=true", {
         cache: "no-store", signal: AbortSignal.timeout(25000)
       });
       if (!response.ok) throw new Error("Weather unavailable");
-      const {current, current_units: units, timezone} = await response.json();
-      if (timezone !== "Asia/Kolkata" || !(current.interval > 0) ||
+      const {current, current_units: units, timezone, source, fallback} = await response.json();
+      const backup = fallback === true && source === "WeatherAPI.com";
+      const shown = backup ? fields.slice(0, 3) : fields;
+      if (timezone !== "Asia/Kolkata" || (!backup && !(current.interval > 0)) ||
           !Number.isFinite(Date.parse(current.time + "+05:30")) ||
-          fields.some(([, key, unit]) => !Number.isFinite(current[key]) || units[key] !== unit)) {
+          shown.some(([, key, unit]) => !Number.isFinite(current[key]) || units[key] !== unit)) {
         throw new Error("Incomplete weather");
       }
-      for (const [id, key, unit] of fields) {
+      $("weather-primary").hidden = backup;
+      $("weather-backup").hidden = !backup;
+      for (const [id] of fields) $(id).textContent = "—";
+      for (const [id, key, unit] of shown) {
         $(id).textContent = current[key] + (unit === "mm" ? " " : "") + unit;
       }
       const [date, time] = current.time.split("T");
-      status.textContent = date + " · " + time.slice(0,5) + " IST · " + current.interval / 60 + " min";
+      status.textContent = date + " · " + time.slice(0,5) + " IST · " + (backup ? "Backup" : current.interval / 60 + " min");
       panel.dataset.state = "ready";
     } catch {
       for (const [id] of fields) $(id).textContent = "—";
+      $("weather-primary").hidden = $("weather-backup").hidden = true;
       panel.dataset.state = "error";
       status.textContent = "Weather unavailable · Routes use separate data · Auto-retry every 5 min";
     } finally {
@@ -441,17 +447,41 @@ form.onsubmit = async e => {
     return show;
   }
 
+  function setRainSource(backup) {
+    $("rain-primary").hidden = backup;
+    $("rain-backup").hidden = !backup;
+    $("rain-title").textContent = backup ? "Hourly precipitation totals" : "Recent rainfall";
+  }
+
   async function loadRainfall() {
     if (refresh.disabled || document.hidden) return;
     refresh.disabled = true;
     panel.dataset.state = "loading";
     status.textContent = "Updating…";
     try {
-      const response = await fetch(API_BASE + "/rainfall", {
+      const response = await fetch(API_BASE + "/rainfall?display_backup=true", {
         cache: "no-store", signal: AbortSignal.timeout(25000)
       });
       if (!response.ok) throw new Error("Rainfall unavailable");
       const data = await response.json();
+      if (data.fallback === true && data.source === "WeatherAPI.com" &&
+          data.timezone === "Asia/Kolkata" && data.affects_routing === false &&
+          valid(data.precipitation_mm?.["3"]) &&
+          Number.isFinite(Date.parse(data.last_hour_label + "+05:30"))) {
+        render(null);
+        setRainSource(true);
+        for (const h of hours) {
+          const value = data.precipitation_mm[h];
+          if (valid(value)) {
+            $("rain-" + h).textContent = value + " mm";
+            $("rate-" + h).textContent = Number((value / h).toFixed(3)) + " mm/h";
+          }
+        }
+        status.textContent = "Backup · Last hourly label " + data.last_hour_label.replace("T", " ") + " IST";
+        panel.dataset.state = "partial";
+        return;
+      }
+      setRainSource(false);
       if (data.timezone !== "Asia/Kolkata" || data.affects_routing !== false ||
           !Number.isFinite(Date.parse(data.end + "+05:30")) ||
           !valid(data.rainfall_3h_mm) || !valid(data.average_intensity_mm_per_hour?.[3])) {
@@ -463,6 +493,8 @@ form.onsubmit = async e => {
         (complete ? "" : " · Incomplete data");
     } catch {
       render(null);
+      setRainSource(false);
+      $("rain-primary").hidden = true;
       panel.dataset.state = "error";
       status.textContent = "Rainfall unavailable · Routes use separate data · Auto-retry every 5 min";
     } finally {

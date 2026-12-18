@@ -25,6 +25,7 @@ sample = weather.Weather(
 )
 
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
+    os.environ.pop("WEATHERAPI_KEY", None)  # Never call a real backup during UI tests.
     os.environ["HYDRA_DB"] = str(Path(tmp) / "test.db")
     hazard_manager.HAZARD_FILE = Path(tmp) / "none.csv"
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0))
@@ -90,6 +91,27 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     click("weather-refresh")
     page.wait_for_selector('.weather[data-state="error"]')
     assert page.inner_text("#wx-total") == "—"
+    fallback = {"source": "WeatherAPI.com", "fallback": True, "affects_routing": False,
+                "timezone": "Asia/Kolkata"}
+    with patch("backend.services.weather_backup.current", return_value={
+        **fallback, "current_units": weather.UNITS,
+        "current": {**sample.current.model_dump(), "interval": None, "rain": None, "showers": None}
+    }):
+        click("weather-refresh")
+        page.wait_for_selector("#weather-backup:visible")
+        assert page.inner_text("#wx-rain") == "—"
+        assert page.inner_text("#wx-total") == "0 mm"
+    click("show-rain")
+    with patch("backend.services.weather_backup.history", return_value={
+        **fallback, "last_hour_label": "2026-12-16T12:00",
+        "precipitation_mm": {"3": 6, "6": 7, "24": None}
+    }):
+        click("rain-refresh")
+        page.wait_for_selector("#rain-backup:visible")
+        assert page.inner_text("#rain-3") == "6 mm"
+        assert page.inner_text("#rain-24") == page.inner_text("#rain-score") == "—"
+        assert not page.is_visible("#rain-meter")
+    click("show-weather")
     click("calculate-btn")
     page.wait_for_selector("#results:not(.hidden)")
     previous = page.inner_text("#results")

@@ -25,6 +25,7 @@ from backend.engine import environmental_route, segment_cache
 from backend.engine.prepared_segments import MissingLayer, SegmentStore
 from backend.engine.low_points import find_low_points
 from backend.engine.terrain_slope import calculate_slopes
+from backend.services import weather_backup
 from backend.services.forecast_log import log_forecast_error
 from backend.services import elevation_service, rainfall_service, weather_service
 
@@ -49,12 +50,16 @@ app.add_middleware(operations.Operations)
 
 
 @app.get("/weather", responses={503: {"description": "Weather unavailable"}})
-def current_weather():
+def current_weather(display_backup: bool = False):
     """Madhapur model estimates for display only. Routing is independent."""
     try:
         weather = weather_service.get_weather()
     except weather_service.WeatherUnavailable as exc:
         log_forecast_error("weather", exc)
+        if display_backup:
+            backup = weather_backup.current()
+            if backup is not None:
+                return backup
         raise HTTPException(
             status_code=503, detail="Weather unavailable. Try again later."
         ) from exc
@@ -68,7 +73,7 @@ def current_weather():
 
 
 @app.get("/rainfall", responses={503: {"description": "Rainfall unavailable"}})
-def recent_rainfall():
+def recent_rainfall(display_backup: bool = False):
     """Madhapur rainfall over completed 3, 6 and 24 hour windows in IST.
 
     Missing older hours leave affected totals, averages and exposure null.
@@ -79,6 +84,10 @@ def recent_rainfall():
         exposure = calculate_exposure(summary)
     except (weather_service.WeatherUnavailable, ValueError) as exc:
         log_forecast_error("rainfall", exc)
+        if display_backup:
+            backup = weather_backup.history()
+            if backup is not None:
+                return backup
         raise HTTPException(
             status_code=503, detail="Rainfall unavailable. Try again later."
         ) from exc
