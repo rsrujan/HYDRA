@@ -4,11 +4,15 @@ import logging
 
 import requests
 
+from .weather_service import ForecastCooldown
+
 
 def log_forecast_error(panel, error):
     cause = error.__cause__ or error
     status = getattr(getattr(cause, "response", None), "status_code", None)
-    if isinstance(cause, requests.HTTPError):
+    if isinstance(error, ForecastCooldown):
+        reason = "cooldown"
+    elif isinstance(cause, requests.HTTPError):
         reason = "provider_http"
     elif isinstance(cause, requests.exceptions.SSLError):
         reason = "tls"

@@ -2,6 +2,10 @@
 
 import json
 import math
+from copy import deepcopy
+from functools import lru_cache
+from threading import Lock
+from time import monotonic
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -85,7 +89,18 @@ def summarize_rainfall(data, now):
     }
 
 
+_rain_lock = Lock()
+
+
 def get_recent_rainfall():
+    """Reuse validated data for up to five minutes, bounded by the IST hour."""
+    with _rain_lock:
+        hour = datetime.now(IST).replace(minute=0, second=0, microsecond=0)
+        return deepcopy(_rain_snapshot(int(monotonic() // 300), hour))
+
+
+@lru_cache(maxsize=1)
+def _rain_snapshot(bucket, hour):
     # Include yesterday so the window also works near midnight.
     params = {
         "latitude": LOCATION[0],

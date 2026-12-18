@@ -62,6 +62,13 @@ def test_invalid_input(data, issue):
         service.summarize_rainfall(data, NOW)
 
 
+@pytest.fixture(autouse=True)
+def fresh_rain_cache():
+    service._rain_snapshot.cache_clear()
+    yield
+    service._rain_snapshot.cache_clear()
+
+
 def test_request(data, monkeypatch):
     request = Mock()
     request.return_value.json.return_value = data
@@ -169,3 +176,24 @@ def test_gap_outside_last_six_hours(full_day):
     full_day["hourly"]["rain"][0] = None
     result = service.summarize_rainfall(full_day, NOW)
     assert result["average_intensity_mm_per_hour"] == {"3": 23, "6": 21.5, "24": None}
+
+
+def test_rain_cache_isolated_and_hour_bounded(data, monkeypatch):
+    request = Mock()
+    request.return_value.json.return_value = data
+    monkeypatch.setattr(service, "_request", request)
+    clock = Mock()
+    clock.now.return_value = NOW
+    monkeypatch.setattr(service, "datetime", clock)
+    monkeypatch.setattr(service, "monotonic", lambda: 0)
+    service.get_recent_rainfall()["rainfall_3h_mm"] = 999
+    assert service.get_recent_rainfall()["rainfall_3h_mm"] == 45
+    assert request.call_count == 1
+    monkeypatch.setattr(service, "monotonic", lambda: 301)
+    service.get_recent_rainfall()
+    assert request.call_count == 2
+    clock.now.return_value = NOW + service.HOUR
+    request.side_effect = requests.Timeout()
+    with pytest.raises(service.WeatherUnavailable):
+        service.get_recent_rainfall()
+    assert request.call_count == 3

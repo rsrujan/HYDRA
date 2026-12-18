@@ -10,6 +10,7 @@ from backend.services import weather_service as service
 @pytest.fixture
 def source(monkeypatch):
     service._fetch.cache_clear()
+    monkeypatch.setattr(service, "_retry_at", 0.0)
     payload = dict(
         latitude=17.469244,
         longitude=78.35907,
@@ -100,7 +101,7 @@ def http_failure(code, delay=None):
     return requests.HTTPError(response=response)
 
 
-@pytest.mark.parametrize("code", [429, 500, 502, 503, 504])
+@pytest.mark.parametrize("code", [500, 502, 503, 504])
 def test_retry_status(source, code):
     _, get = source
     get.return_value.raise_for_status.side_effect = [http_failure(code), None]
@@ -112,6 +113,7 @@ def test_retry_status(source, code):
 @pytest.mark.parametrize(
     "error",
     [
+        http_failure(429),
         http_failure(400),
         http_failure(401),
         http_failure(429, "90"),
@@ -135,11 +137,28 @@ def test_recovery(source):
     assert [c.args[0] for c in service.sleep.call_args_list] == [1, 2]
 
 
-def test_retry_after(source):
+@pytest.mark.parametrize("header,delay", [
+    ("3", 300), ("900", 900), ("bad", 300), (None, 300),
+    ("Wed, 16 Dec 2026 07:15:00 GMT", 600),
+])
+def test_retry_after(source, monkeypatch, header, delay):
+    from backend.services import rainfall_service as rain
+
+    rain._rain_snapshot.cache_clear()
     _, get = source
-    get.side_effect = [http_failure(429, "3"), get.return_value]
-    service.get_weather()
-    service.sleep.assert_called_once_with(3)
+    get.side_effect = [http_failure(429, header), get.return_value]
+    with pytest.raises(service.WeatherUnavailable):
+        service.get_weather()
+    monkeypatch.setattr(service, "monotonic", lambda: delay - 1)
+    with pytest.raises(service.ForecastCooldown):
+        rain.get_recent_rainfall()
+    with pytest.raises(service.ForecastCooldown):
+        service.get_weather()
+    assert get.call_count == 1
+    service.sleep.assert_not_called()
+    monkeypatch.setattr(service, "monotonic", lambda: delay)
+    assert service.get_weather().current.temperature_2m == 28.2
+    assert get.call_count == 2
 
 
 def test_weather_api(source):

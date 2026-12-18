@@ -1,7 +1,9 @@
 """Read modelled weather for Madhapur from Open-Meteo (https://open-meteo.com/)."""
 
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from functools import lru_cache
+from threading import Lock
 from time import monotonic, sleep
 
 import requests
@@ -44,7 +46,42 @@ class Weather(BaseModel):
     current: Values
 
 
+_provider_lock = Lock()
+_weather_lock = Lock()
+_retry_at = 0.0
+
+
+class ForecastCooldown(WeatherUnavailable):
+    """Open-Meteo has asked this process to pause both forecast panels."""
+
+
+def _pause_seconds(header):
+    value = (header or "").strip()
+    if value.isascii() and value.isdecimal() and len(value) <= 12:
+        return max(300, int(value))
+    try:
+        until = parsedate_to_datetime(value)
+        return max(300, (until - datetime.now(timezone.utc)).total_seconds())
+    except (TypeError, ValueError, OverflowError):
+        return 300
+
+
 def _request(params):
+    """Share a quota across current weather and hourly rainfall in this process."""
+    global _retry_at
+    with _provider_lock:
+        if monotonic() < _retry_at:
+            raise ForecastCooldown("Forecast refresh paused after provider rate limit.")
+        try:
+            return _send(params)
+        except requests.HTTPError as exc:
+            if exc.response is not None and exc.response.status_code == 429:
+                delay = _pause_seconds(exc.response.headers.get("Retry-After"))
+                _retry_at = monotonic() + delay
+            raise
+
+
+def _send(params):
     """Retry only transient failures, with at most three attempts."""
     for attempt in range(3):
         delay = 2**attempt
@@ -56,7 +93,7 @@ def _request(params):
             raise
         except requests.HTTPError as exc:
             failed = exc.response
-            if failed is None or failed.status_code not in {429, 500, 502, 503, 504}:
+            if failed is None or failed.status_code not in {500, 502, 503, 504}:
                 raise
             retry_after = failed.headers.get("Retry-After")
             if retry_after is not None:
@@ -110,7 +147,8 @@ def _fetch(window: int) -> Weather:
 
 def get_weather() -> Weather:
     """Return a recent model estimate, with time expressed in India Standard Time."""
-    result = _fetch(int(monotonic() // 300))
+    with _weather_lock:
+        result = _fetch(int(monotonic() // 300))
     ist = timezone(timedelta(hours=5, minutes=30))
     age = datetime.now(ist).replace(tzinfo=None) - datetime.fromisoformat(
         result.current.time
